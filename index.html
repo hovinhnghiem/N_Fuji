@@ -47,7 +47,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px),(min-width:680px) and (min-aspect-ratio:4/5){body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}main{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(300px,34vw,370px)}#side{overflow:auto;border-inline-start:1px solid var(--line)}#left{display:flex;flex-direction:column;overflow:hidden;min-height:0}#tabs{display:none}}
 #stage{position:relative;background:var(--stage);display:grid;place-items:center;height:58vh;flex:1;overflow:hidden;touch-action:none}
 @media(min-width:900px),(min-width:680px) and (min-aspect-ratio:4/5){#stage{height:auto}}
-#cv{display:block;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#cv{display:block;position:absolute;left:0;top:0;max-width:none;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#stage.zoomed{cursor:grab}#stage.zoomed.brushing{cursor:crosshair}
+#zoomUI{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;background:rgba(0,0,0,.6);border-radius:22px;padding:2px;z-index:3}
+#zoomUI button{background:transparent;border:0;color:#fff;min-height:38px;height:38px;min-width:38px;padding:0 8px;justify-content:center;font:600 15px/1 Inter,sans-serif;border-radius:19px}
+#zoomUI button:hover{background:rgba(255,255,255,.15)}#zLbl{font-size:12.5px!important;min-width:52px!important}
 #stage.drag{outline:3px dashed var(--acc);outline-offset:-10px}
 .tag{position:absolute;font:500 12px/1 Inter,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:6px 9px;border-radius:6px;pointer-events:none}
 #sampleTag{left:12px;bottom:12px}
@@ -64,6 +68,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
     <div id="split"></div>
     <span class="tag" id="tagA">Gốc</span><span class="tag" id="tagB">Đã chỉnh</span>
     <div id="brushC"></div>
+    <div id="zoomUI"><button id="zOut" aria-label="Thu nhỏ" title="Thu nhỏ (−)">−</button><button id="zLbl" title="Về vừa khung (0)">Vừa</button><button id="zIn" aria-label="Phóng to" title="Phóng to (+)">+</button></div>
     <span class="tag" id="sampleTag">Ảnh mẫu · kéo thả, dán hoặc tải ảnh của bạn lên</span>
   </div>
 
@@ -540,7 +545,7 @@ function setSource(img,w,h){
   if(w/h>ar){sw=h*ar;sx=(w-sw)/2}else{sh=w/ar;sy=(h-sh)/2}
   tc.drawImage(img,sx,sy,sw,sh,0,0,220,146);
   if(R)R.set(prevCv);
-  thumbs();fit();
+  Z=1;panX=panY=0;thumbs();fit();
 }
 function loadFile(f){
   if(!f||!/^image\//.test(f.type)){toast('Hãy chọn một file ảnh (JPG, PNG, WebP).');return}
@@ -582,21 +587,66 @@ function fit(){
   const mob=getComputedStyle($('#tabs')).display!=='none';
   if(mob){const want=Math.round(Math.max(190,Math.min(innerHeight*.52,stage.clientWidth*prevCv.height/prevCv.width+16)));if(Math.abs(stage.clientHeight-want)>2)stage.style.height=want+'px'}else if(stage.style.height)stage.style.height='';
   const pad=stage.clientWidth<600?8:24,W=stage.clientWidth-pad*2,H=stage.clientHeight-pad*2;
-  const s=Math.min(W/prevCv.width,H/prevCv.height);cv.style.width=Math.max(50,Math.floor(prevCv.width*s))+'px';cv.style.height=Math.max(30,Math.floor(prevCv.height*s))+'px';req();
+  const s=Math.min(W/prevCv.width,H/prevCv.height);fitW=Math.max(50,Math.floor(prevCv.width*s));fitH=Math.max(30,Math.floor(prevCv.height*s));layout();
 }
+let Z=1,panX=0,panY=0,fitW=0,fitH=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function layout(){
+  const W=stage.clientWidth,H=stage.clientHeight,cw=fitW*Z,ch=fitH*Z,mx=Math.max(0,(cw-W)/2+8),my=Math.max(0,(ch-H)/2+8);
+  panX=cw>W?clamp(panX,-mx,mx):0;panY=ch>H?clamp(panY,-my,my):0;
+  cv.style.width=cw+'px';cv.style.height=ch+'px';cv.style.left=((W-cw)/2+panX)+'px';cv.style.top=((H-ch)/2+panY)+'px';
+  $('#zLbl').textContent=Z<1.01?'Vừa':Math.round(Z*100)+'%';stage.classList.toggle('zoomed',Z>1.01);req();
+}
+function zoomAt(nz,px,py){
+  nz=clamp(nz,1,8);if(!fitW||Math.abs(nz-Z)<1e-4)return;
+  const W=stage.clientWidth,H=stage.clientHeight,cw=fitW*Z,ch=fitH*Z,l=(W-cw)/2+panX,t=(H-ch)/2+panY,fx=(px-l)/cw,fy=(py-t)/ch;
+  Z=nz;const cw2=fitW*Z,ch2=fitH*Z;panX=px-fx*cw2-(W-cw2)/2;panY=py-fy*ch2-(H-ch2)/2;layout();
+}
+const zc=k=>zoomAt(Z*k,stage.clientWidth/2,stage.clientHeight/2);
+$('#zIn').addEventListener('click',()=>zc(1.5));$('#zOut').addEventListener('click',()=>zc(1/1.5));
+$('#zLbl').addEventListener('click',()=>{Z=1;panX=panY=0;layout()});
+stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(Z*Math.exp(-e.deltaY*(e.ctrlKey?.012:.0018)),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range'||e.ctrlKey||e.metaKey)return;if(e.key==='+'||e.key==='=')zc(1.5);else if(e.key==='-')zc(1/1.5);else if(e.key==='0'){Z=1;panX=panY=0;layout()}});
 const ro=new ResizeObserver(fit);ro.observe(stage);addEventListener('resize',fit);
 function placeSplit(){const on=cmp;['#split','#tagA','#tagB'].forEach(s=>$(s).style.display=on?'block':'none');if(!on)return;
   const r=cv.getBoundingClientRect(),sr=stage.getBoundingClientRect();$('#split').style.left=(r.left-sr.left+r.width*split-1)+'px';
   $('#split').style.top=(r.top-sr.top)+'px';$('#split').style.bottom='auto';$('#split').style.height=r.height+'px'}
 $('#cmp').addEventListener('click',()=>{cmp=!cmp;$('#cmp').setAttribute('aria-pressed',cmp);req()});
-let dragging=false;
 const setSplit=e=>{const r=cv.getBoundingClientRect();split=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));req()};
+const ptrs=new Map();let G=null,lastTap={t:0,x:0,y:0};
+const sp=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+function addSpot(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  if(x>=0&&x<=1&&y>=0&&y<=1){spots.push({x:+x.toFixed(4),y:+y.toFixed(4),r:SK.bsize/100});applySpots();push();if(e.pointerType==='touch')showBrushC(e)}}
+function pinchInfo(){const [a,b]=[...ptrs.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y),mx:(a.x+b.x)/2,my:(a.y+b.y)/2}}
 stage.addEventListener('pointerdown',e=>{
-  if(brushOn){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
-    if(x>=0&&x<=1&&y>=0&&y<=1){spots.push({x:+x.toFixed(4),y:+y.toFixed(4),r:SK.bsize/100});applySpots();push();if(e.pointerType==='touch')showBrushC(e)}return}
-  if(!cmp)return;dragging=true;stage.setPointerCapture(e.pointerId);setSplit(e)});
-stage.addEventListener('pointermove',e=>{if(dragging)setSplit(e)});
-stage.addEventListener('pointerup',()=>dragging=false);
+  if(e.target.closest('#zoomUI'))return;
+  try{stage.setPointerCapture(e.pointerId)}catch(x){}
+  const [x,y]=sp(e);ptrs.set(e.pointerId,{x,y});
+  if(ptrs.size===2){const p=pinchInfo();G={pinch:true,d:p.d,mx:p.mx,my:p.my};return}
+  if(ptrs.size>2)return;
+  G={x0:x,y0:y,lx:x,ly:y,moved:false,split:cmp&&!brushOn};
+  if(G.split)setSplit(e);
+});
+stage.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)||!G)return;const [x,y]=sp(e);ptrs.set(e.pointerId,{x,y});
+  if(G.pinch&&ptrs.size===2){const p=pinchInfo();if(G.d>0)zoomAt(Z*p.d/G.d,p.mx,p.my);panX+=p.mx-G.mx;panY+=p.my-G.my;layout();G.d=p.d;G.mx=p.mx;G.my=p.my;return}
+  if(G.pinch)return;
+  if(Math.hypot(x-G.x0,y-G.y0)>6)G.moved=true;
+  if(G.split)setSplit(e);
+  else if(G.moved&&Z>1.01){panX+=x-G.lx;panY+=y-G.ly;layout()}
+  G.lx=x;G.ly=y;
+});
+function endPtr(e){
+  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(G&&G.pinch){if(ptrs.size===1){const [p]=[...ptrs.values()];G={x0:p.x,y0:p.y,lx:p.x,ly:p.y,moved:true,split:false}}else if(!ptrs.size)G=null;return}
+  if(!G||e.type==='pointercancel'){G=null;return}
+  const g=G;G=null;if(g.moved||g.split)return;
+  if(brushOn){addSpot(e);return}
+  const now=performance.now(),[x,y]=sp(e);
+  if(now-lastTap.t<320&&Math.hypot(x-lastTap.x,y-lastTap.y)<30){lastTap.t=0;if(Z>1.01){Z=1;panX=panY=0;layout()}else zoomAt(2.5,x,y)}
+  else lastTap={t:now,x,y};
+}
+stage.addEventListener('pointerup',endPtr);stage.addEventListener('pointercancel',endPtr);
 
 /* ---------- history & buttons ---------- */
 $('#undo').addEventListener('click',()=>{if(hi>0)restore(hist[--hi])});
