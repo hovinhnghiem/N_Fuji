@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phòng màu Fuji</title>
+<meta name="description" content="Chỉnh màu ảnh theo phong cách phim Fujifilm ngay trên trình duyệt, có AI gợi ý, bảo vệ da, làm mịn và xóa mụn.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f2ef,#0f1110);--panel:light-dark(#fff,#171a18);--ink:light-dark(#141614,#eceeec);--mute:light-dark(#5b615c,#9aa39c);--line:light-dark(#dcdfdb,#2a2f2b);--acc:light-dark(#00804a,#3ccb86);--accInk:light-dark(#fff,#06140c);--soft:light-dark(#e8f3ec,#16271d);--stage:#0b0c0b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;margin:0;line-height:1.05}
+button,.btn{font:500 14px/1 Inter,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button:hover,.btn:hover{border-color:var(--mute)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:28px;font-weight:700;letter-spacing:-.01em}
+header h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--mute);margin-top:3px;letter-spacing:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.btn{position:relative}
+#cmp[aria-pressed=true]{background:var(--soft);border-color:var(--acc);color:var(--acc)}
+</style>
+<header>
+  <h1>Phòng màu Fuji<small>Chỉnh ảnh theo màu phim Fujifilm, có AI gợi ý</small></h1>
+  <div class="tools">
+    <label class="btn" title="Tải ảnh lên (hoặc kéo thả / dán)">Tải ảnh lên<input type="file" id="file" accept="image/*"></label>
+    <button id="undo" title="Hoàn tác (Ctrl+Z)" disabled>Hoàn tác</button>
+    <button id="redo" title="Làm lại (Ctrl+Shift+Z)" disabled>Làm lại</button>
+    <button id="cmp" aria-pressed="false" title="So sánh trước / sau">So sánh</button>
+    <button id="exp" class="pri">Xuất ảnh JPEG</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 370px;height:calc(100vh - 66px);height:calc(100dvh - 66px)}#side{overflow:auto;border-inline-start:1px solid var(--line)}#left{display:flex;flex-direction:column;overflow:hidden}}
+#stage{position:relative;background:var(--stage);display:grid;place-items:center;height:58vh;flex:1;overflow:hidden;touch-action:none}
+@media(min-width:900px){#stage{height:auto}}
+#cv{display:block;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#stage.drag{outline:3px dashed var(--acc);outline-offset:-10px}
+.tag{position:absolute;font:500 12px/1 Inter,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:6px 9px;border-radius:6px;pointer-events:none}
+#sampleTag{left:12px;bottom:12px}
+#split{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none;display:none}
+#split::after{content:"";position:absolute;top:50%;left:-13px;width:28px;height:28px;margin-top:-14px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#tagA,#tagB{top:12px;display:none}#tagA{left:12px}#tagB{right:12px}
+#nogl{color:#ddd;max-width:34ch;text-align:center;display:none}
+</style>
+<main>
+<section id="left">
+  <div id="stage">
+    <canvas id="cv" aria-label="Ảnh đang chỉnh"></canvas>
+    <p id="nogl">Trình duyệt này không hỗ trợ WebGL nên không thể xử lý ảnh. Hãy thử Chrome, Safari hoặc Firefox bản mới.</p>
+    <div id="split"></div>
+    <span class="tag" id="tagA">Gốc</span><span class="tag" id="tagB">Đã chỉnh</span>
+    <div id="brushC"></div>
+    <span class="tag" id="sampleTag">Ảnh mẫu · kéo thả, dán hoặc tải ảnh của bạn lên</span>
+  </div>
+
+<style>
+#film{background:var(--panel);border-top:1px solid var(--line);padding:10px 0 12px}
+.frow{display:flex;align-items:center;gap:12px;padding:0 16px;flex-wrap:wrap}
+#pname{font:600 17px/1.2 Archivo,sans-serif}
+#pdesc{color:var(--mute);font-size:13px;flex:1 1 260px}
+.str{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.str input{width:140px}
+#strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:10px 16px 4px}
+.grp{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);font:600 11px/1 Inter,sans-serif;color:var(--mute);text-align:center;padding:0 2px}
+.film{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:5px;min-height:0;height:auto;border-radius:10px;width:122px;position:relative}
+.film canvas{width:110px;height:73px;border-radius:5px;background:#222;display:block}
+.film span{font-size:12px;line-height:1.2;white-space:normal;text-align:center}
+.film.on{border-color:var(--acc);background:var(--soft);box-shadow:inset 0 0 0 1px var(--acc)}
+.film .x{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:14px;line-height:24px;text-align:center}
+#saveRow{display:flex;gap:6px;align-items:center}
+#saveRow input{font:16px Inter,sans-serif;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:170px;min-height:40px}
+input[type=range]{accent-color:var(--acc);height:28px;cursor:pointer}
+</style>
+  <div id="film">
+    <div class="frow">
+      <div id="pname">Classic Chrome</div>
+      <div id="pdesc"></div>
+      <label class="str">Cường độ <input type="range" id="str" min="0" max="100" value="100"> <b id="strV">100</b></label>
+    </div>
+    <div id="strip" role="listbox" aria-label="Công thức phim"></div>
+    <div class="frow" style="margin-top:6px">
+      <form id="saveRow"><input id="saveName" placeholder="Tên công thức của bạn" maxlength="30"><button type="submit">Lưu công thức</button></form>
+      <button id="copy" title="Sao chép thông số dạng chữ">Sao chép thông số</button>
+      <button id="reset" title="Về thông số gốc của công thức đang chọn">Đặt lại</button>
+    </div>
+  </div>
+</section>
+
+<style>
+#side{background:var(--panel)}
+.ai{padding:16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.ai h2{font-size:19px;margin-bottom:4px}
+.ai p.hint{margin:0 0 10px;color:var(--mute);font-size:13px}
+.ai textarea{width:100%;font:16px/1.4 Inter,sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);resize:vertical;min-height:64px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.chips button{min-height:32px;padding:0 10px;font-size:12.5px;border-radius:16px}
+.aibtns{display:flex;gap:8px;flex-wrap:wrap}
+#aiOut{margin:10px 0 0;font-size:14px;white-space:pre-wrap}
+#aiOut:empty{display:none}
+#aiStat{font-size:13px;color:var(--mute);margin-top:8px;min-height:1em}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;padding:14px 16px;font:600 15px/1 Archivo,sans-serif;display:flex;justify-content:space-between}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--mute)}details[open] summary::after{content:"–"}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:2px 16px;column-gap:8px}
+.sl label{font-size:13.5px}
+.sl output{font:500 13px/1 Inter,sans-serif;color:var(--mute);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:end}
+.sl input{grid-column:1/-1;width:100%;margin:0 0 6px}
+.hue input{appearance:none;-webkit-appearance:none;height:10px;border-radius:5px;margin:8px 0 12px;background:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)}
+.hue input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid #333;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.hue input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid #333}
+.sw{display:flex;gap:8px;padding:0 16px 10px}
+.sw button{width:36px;height:36px;min-height:36px;padding:0;border-radius:50%;border:2px solid transparent}
+.sw button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--panel) inset}
+.note{font-size:12px;color:var(--mute);padding:14px 16px 24px;margin:0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+#toast.show{opacity:1}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;place-items:center;z-index:30;padding:20px}
+#modal div{background:var(--panel);border-radius:14px;padding:16px;max-width:min(900px,100%);max-height:100%;overflow:auto;display:grid;gap:10px}
+#modal img{max-width:100%;max-height:70vh;display:block;margin:auto}
+</style>
+<aside id="side">
+  <div class="ai" id="ai">
+    <h2>Trợ lý màu AI</h2>
+    <p class="hint">Mô tả cảm giác bạn muốn, AI sẽ xem ảnh, chọn công thức phim Fuji phù hợp và chỉnh thông số giúp bạn.</p>
+    <textarea id="aiText" placeholder="VD: phố Sài Gòn chiều tà, tông ấm hoài cổ, da người tự nhiên"></textarea>
+    <div class="chips" id="chips"></div>
+    <div class="aibtns">
+      <button id="aiGo" class="pri" disabled>Gợi ý bằng AI</button>
+      <button id="aiAuto" disabled>AI tự chọn phim</button>
+    </div>
+    <div id="aiStat">Đang kết nối AI…</div>
+    <p id="aiOut"></p>
+  </div>
+  <style>
+  .skin{padding:16px 0 6px;border-bottom:1px solid var(--line)}
+  .shead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px}
+  .shead h2{font-size:19px}
+  .skin .hint{margin:4px 16px 10px;color:var(--mute);font-size:13px}
+  .tg{position:relative;display:inline-block;width:52px;height:30px;flex:none;cursor:pointer}
+  .tg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+  .tg span{position:absolute;inset:0;border-radius:15px;background:var(--line);transition:background .15s;pointer-events:none}
+  .tg span::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .15s}
+  .tg input:checked+span{background:var(--acc)}.tg input:checked+span::after{transform:translateX(22px)}
+  .tg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+  #skBody[hidden]{display:none}
+  .segc{display:flex;margin:0 16px 8px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .segc button{flex:1;border:0;border-radius:0;justify-content:center;background:transparent}
+  .segc button[aria-pressed=true]{background:var(--acc);color:var(--accInk);font-weight:600}
+  #skStat{font-size:13px;color:var(--mute);margin:0 16px 8px;min-height:1.2em}
+  #skShow{margin:0 16px 10px}
+  #skShow[aria-pressed=true]{background:var(--soft);border-color:var(--acc);color:var(--acc)}
+  </style>
+  <style>
+  .sub{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+  .sub h3{font-size:16px}.sub .shead{margin-bottom:6px}
+  .brow{display:flex;flex-wrap:wrap;gap:8px;padding:2px 16px 12px}
+  #brush[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc);font-weight:600}
+  #brushC{position:absolute;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.4);pointer-events:none;display:none;transform:translate(-50%,-50%)}
+  #stage.brushing{cursor:crosshair}
+  </style>
+  <div class="skin" id="skin">
+    <div class="shead"><h2>Da người</h2></div>
+    <p class="hint">Tự tách vùng da người để giữ màu da tự nhiên khi chỉnh màu phim, làm mịn da và xóa mụn.</p>
+    <div class="segc" role="group" aria-label="Cách chọn vùng da"><button data-m="ai" aria-pressed="true">AI tách người</button><button data-m="color" aria-pressed="false">Theo màu da</button></div>
+    <div id="skStat"></div>
+    <button id="skShow" aria-pressed="false">Xem vùng da đã chọn</button>
+    <div class="sub">
+      <div class="shead"><h3>Bảo vệ màu da</h3><label class="tg" title="Bật / tắt"><input type="checkbox" id="skOn" aria-label="Bật bảo vệ màu da"><span></span></label></div>
+      <div id="skBody" hidden><div id="skSl"></div></div>
+    </div>
+    <div class="sub">
+      <div class="shead"><h3>Làm mịn &amp; xóa mụn</h3></div>
+      <div id="beSl"></div>
+      <div class="brow">
+        <button id="brush" aria-pressed="false" title="Chạm vào nốt mụn trên ảnh để xóa (Esc để thoát)">Cọ xóa mụn</button>
+        <button id="spUndo" disabled>Bỏ điểm cuối</button>
+        <button id="spClear" disabled>Xóa hết điểm</button>
+      </div>
+    </div>
+  </div>
+  <div id="panels"></div>
+  <p class="note">Mô phỏng gần đúng phong cách màu phim, không liên kết với Fujifilm. Ảnh được xử lý ngay trên trình duyệt của bạn, kể cả việc tách da người; khi bấm dùng trợ lý màu AI, một bản thu nhỏ của ảnh được gửi tới Google Gemini để phân tích. Trợ lý dùng gói miễn phí của Gemini, theo điều khoản của gói này Google có thể dùng dữ liệu gửi lên để cải thiện sản phẩm của họ — đừng dùng trợ lý AI với ảnh riêng tư.</p>
+</aside>
+</main>
+<div id="toast" role="status"></div>
+<div id="modal"><div><b>Ảnh đã xuất</b><img id="mImg" alt="Ảnh đã chỉnh"><span style="font-size:13px;color:var(--mute)">Nhấn giữ (điện thoại) hoặc chuột phải → Lưu ảnh.</span><button id="mClose">Đóng</button></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const Z6=()=>[0,0,0,0,0,0];
+const D={ev:0,con:0,hi:0,sh:0,fade:0,temp:0,tint:0,sat:0,vib:0,chrome:0,chromeB:0,shHue:190,shAmt:0,hiHue:40,hiAmt:0,mono:0,filt:0,grain:0,gsize:1,vig:0,hH:Z6(),hS:Z6(),hL:Z6()};
+
+/* Film looks — approximations tuned by eye */
+const PRESETS=[
+{id:'provia',g:'Mô phỏng phim',name:'Provia',desc:'Chuẩn, trung tính, màu tươi vừa phải — dùng được cho mọi cảnh.',p:{con:10,sat:6,chrome:10}},
+{id:'velvia',g:'Mô phỏng phim',name:'Velvia',desc:'Rực rỡ, tương phản cao, xanh lá và trời rất đậm — hợp phong cảnh.',p:{con:30,sh:-15,hi:-5,sat:28,vib:15,chrome:35,hS:[10,5,25,10,20,15],hL:[0,0,-10,0,-10,0],hH:[0,0,5,0,-5,0]}},
+{id:'astia',g:'Mô phỏng phim',name:'Astia',desc:'Mềm, tương phản thấp, giữ da người mịn và sáng.',p:{con:-10,sh:10,hi:-15,sat:8,temp:3,hS:[5,10,10,0,15,0],hL:[5,5,0,0,0,0]}},
+{id:'chrome',g:'Mô phỏng phim',name:'Classic Chrome',desc:'Màu trầm, bóng đổ cứng, trời xanh ngả lơ — chất ảnh báo chí, đường phố.',p:{con:15,sh:-20,hi:-15,sat:-28,temp:4,fade:4,chrome:40,chromeB:30,shHue:195,shAmt:10,hiHue:45,hiAmt:8,grain:12,hH:[5,-5,15,-5,-10,0],hS:[-10,-15,-35,-20,-25,-20],hL:[-5,0,-10,-5,-15,0]}},
+{id:'neg',g:'Mô phỏng phim',name:'Classic Neg',desc:'Phim âm bản bình dân thập niên 90: bóng đổ xanh lục lam, vùng sáng ấm, tương phản gắt.',p:{con:25,hi:10,sh:-25,sat:-20,temp:-2,tint:4,fade:6,grain:25,shHue:175,shAmt:25,hiHue:30,hiAmt:18,hH:[-8,-6,25,-5,-5,0],hS:[10,-20,-30,-10,-15,0],hL:[-10,5,-5,0,-10,0]}},
+{id:'nostalgic',g:'Mô phỏng phim',name:'Nostalgic Neg',desc:'Vùng sáng vàng hổ phách, bóng đổ mềm — cảm giác ảnh in cũ, hoài niệm.',p:{con:-5,sh:10,hi:-20,temp:12,fade:8,grain:20,shHue:20,shAmt:8,hiHue:38,hiAmt:30,hS:[5,15,-15,-10,-15,0]}},
+{id:'eterna',g:'Mô phỏng phim',name:'Eterna',desc:'Màu điện ảnh: rất nhạt, phẳng, bóng đổ lơ — để kể chuyện.',p:{con:-30,sh:25,hi:-25,sat:-45,fade:10,grain:10,shHue:185,shAmt:20,hiHue:40,hiAmt:8,hS:[-10,-10,-20,-10,-15,-10]}},
+{id:'bleach',g:'Mô phỏng phim',name:'Eterna Bleach Bypass',desc:'Bỏ tẩy bạc: gần mất màu, tương phản rất cao, khắc nghiệt.',p:{con:45,sh:-20,hi:10,sat:-65,fade:3,grain:25,chrome:20}},
+{id:'proneghi',g:'Mô phỏng phim',name:'Pro Neg Hi',desc:'Chân dung studio: da tự nhiên, tương phản vừa, màu sạch.',p:{con:10,hi:-10,sat:-5,temp:3,hS:[5,10,-10,0,-10,0],hL:[5,5,0,0,0,0]}},
+{id:'pronegstd',g:'Mô phỏng phim',name:'Pro Neg Std',desc:'Chân dung mềm nhất, màu dịu, chuyển tông mượt.',p:{con:-15,sh:15,hi:-20,sat:-12,fade:4,hS:[0,5,-15,-5,-15,0]}},
+{id:'reala',g:'Mô phỏng phim',name:'Reala Ace',desc:'Trung thực, sắc nét, màu chính xác nhưng vẫn có chất phim.',p:{con:15,sh:-5,hi:-10,sat:8,chrome:15,hS:[8,5,5,0,8,0]}},
+{id:'superia',g:'Phim cuộn',name:'Superia 400',desc:'Phim cuộn phổ thông: ám xanh lá nhẹ, hạt rõ, màu đời thường.',p:{con:10,sat:10,temp:-3,tint:-4,grain:30,shHue:160,shAmt:15,hH:[0,0,10,0,0,0],hS:[5,5,10,10,5,0]}},
+{id:'pro400h',g:'Phim cuộn',name:'Pro 400H',desc:'Pastel xanh mint, da sáng, vùng sáng mềm — rất được ưa cho ảnh cưới.',p:{con:-15,sh:15,hi:-20,sat:-10,temp:-4,fade:6,grain:20,shHue:180,shAmt:15,hiHue:60,hiAmt:6,hH:[0,0,15,0,0,0],hS:[0,0,-10,10,-5,0]}},
+{id:'acros',g:'Trắng đen',name:'Acros',desc:'Trắng đen chi tiết, đen sâu, hạt phim mịn.',p:{mono:100,filt:10,con:25,sh:-15,hi:-5,grain:30,gsize:1.2}},
+{id:'acrosr',g:'Trắng đen',name:'Acros + lọc đỏ',desc:'Trời đậm gần đen, mây nổi bật, kịch tính.',p:{mono:100,filt:80,con:30,sh:-10,grain:30,gsize:1.2}},
+{id:'monoye',g:'Trắng đen',name:'Monochrome + lọc vàng',desc:'Trắng đen cổ điển, trời hơi đậm, da sáng.',p:{mono:100,filt:40,con:15}},
+{id:'sepia',g:'Trắng đen',name:'Sepia',desc:'Nâu ấm như ảnh xưa.',p:{mono:100,con:10,fade:6,shHue:30,shAmt:30,hiHue:42,hiAmt:35}}
+];
+let MINE=[];try{MINE=JSON.parse(localStorage.getItem('fujilab.recipes')||'[]')}catch(e){}
+const all=()=>PRESETS.concat(MINE);
+const byId=id=>all().find(p=>p.id===id);
+const base=id=>{const P=clone(D);const pr=byId(id);if(pr)Object.assign(P,clone(pr.p));return P};
+
+const SL=[
+{g:'Ánh sáng',k:'ev',l:'Phơi sáng',min:-2,max:2,st:.05},
+{g:'Ánh sáng',k:'con',l:'Tương phản',min:-100,max:100},
+{g:'Ánh sáng',k:'hi',l:'Vùng sáng',min:-100,max:100},
+{g:'Ánh sáng',k:'sh',l:'Vùng tối',min:-100,max:100},
+{g:'Ánh sáng',k:'fade',l:'Bạc màu (nâng đen)',min:0,max:100},
+{g:'Màu sắc',k:'temp',l:'Nhiệt độ (lạnh ↔ ấm)',min:-100,max:100},
+{g:'Màu sắc',k:'tint',l:'Sắc độ (xanh lá ↔ hồng)',min:-100,max:100},
+{g:'Màu sắc',k:'sat',l:'Độ bão hòa',min:-100,max:100},
+{g:'Màu sắc',k:'vib',l:'Độ rực (vibrance)',min:-100,max:100},
+{g:'Màu sắc',k:'chrome',l:'Color Chrome',min:0,max:100},
+{g:'Màu sắc',k:'chromeB',l:'Color Chrome xanh dương',min:0,max:100},
+{g:'Tách tông',k:'shHue',l:'Màu phủ vùng tối',min:0,max:360,hue:1},
+{g:'Tách tông',k:'shAmt',l:'Độ phủ vùng tối',min:0,max:100},
+{g:'Tách tông',k:'hiHue',l:'Màu phủ vùng sáng',min:0,max:360,hue:1},
+{g:'Tách tông',k:'hiAmt',l:'Độ phủ vùng sáng',min:0,max:100},
+{g:'Hiệu ứng phim',k:'grain',l:'Hạt phim',min:0,max:100},
+{g:'Hiệu ứng phim',k:'gsize',l:'Kích thước hạt',min:.6,max:3,st:.1},
+{g:'Hiệu ứng phim',k:'vig',l:'Viền tối',min:0,max:100},
+{g:'Trắng đen',k:'mono',l:'Trắng đen',min:0,max:100},
+{g:'Trắng đen',k:'filt',l:'Bộ lọc (xanh lá ↔ đỏ)',min:-100,max:100}
+];
+const HUES=[['Đỏ','#e5383b'],['Vàng','#f2c230'],['Xanh lá','#3fae49'],['Xanh ngọc','#2bb7c4'],['Xanh dương','#2f6fe0'],['Tím hồng','#c84fd0']];
+const HSL=[{k:'hH',l:'Sắc màu'},{k:'hS',l:'Độ bão hòa'},{k:'hL',l:'Độ sáng'}];
+let hsel=0;
+
+/* ---------- WebGL renderer ---------- */
+const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+const FS=`precision highp float;
+uniform sampler2D u_img;uniform sampler2D u_mask;uniform vec2 u_res;
+uniform float u_skOn,u_ai,u_prot,u_rng,u_skB,u_skW,u_skS,u_show,u_need,u_smooth,u_tex,u_acne;uniform vec2 u_tx;
+uniform float u_ev,u_con,u_hi,u_sh,u_fade,u_temp,u_tint,u_sat,u_vib,u_chrome,u_chromeB,u_mono,u_filt,u_grain,u_gsize,u_vig,u_str,u_split;
+uniform vec3 u_shCol,u_hiCol;uniform float u_hH[6];uniform float u_hS[6];uniform float u_hL[6];
+varying vec2 v;
+const vec3 LUM=vec3(.2126,.7152,.0722);
+vec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1.0e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}
+vec3 hsv2rgb(vec3 c){vec4 K=vec4(1.,2./3.,1./3.,3.);vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www);return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y);}
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
+float skinCol(vec3 c,float r){
+ float Y=dot(c,vec3(.299,.587,.114));
+ float cb=-.1687*c.r-.3313*c.g+.5*c.b+.5,cr=.5*c.r-.4187*c.g-.0813*c.b+.5;
+ float d=length(vec2((cb-.405)/.1,(cr-.6)/.075));
+ return (1.-smoothstep(.5*r,1.05*r,d))*smoothstep(.06,.18,Y)*(1.-smoothstep(.96,1.,Y));
+}
+vec3 grade(vec3 o){
+ vec3 c=pow(o,vec3(2.2))*exp2(u_ev);
+ c*=vec3(1.+u_temp*.22,1.-u_tint*.15,1.-u_temp*.22);
+ c=pow(max(c,0.),vec3(1./2.2));
+ float L=dot(c,LUM);float t=clamp(L,0.,1.);
+ t+=u_sh*.55*t*(1.-smoothstep(0.,.6,t));
+ t+=u_hi*.25*smoothstep(.45,1.,t);
+ t=clamp(t,0.,1.);
+ if(u_con>0.)t=mix(t,smoothstep(0.,1.,t),u_con);else t=mix(t,.5-sin(asin(1.-2.*t)/3.),-u_con);
+ t=u_fade*.14+t*(1.-u_fade*.18);
+ vec3 cA=c*(t/max(L,.001));vec3 cB=c+(t-L);
+ c=clamp(mix(cB,cA,smoothstep(.02,.2,L)),0.,1.);
+ vec3 h=rgb2hsv(c);float hd=h.x*6.;float dh=0.,ds=0.,dl=0.;
+ for(int i=0;i<6;i++){float d=abs(hd-float(i));d=min(d,6.-d);float w=max(0.,1.-d);dh+=w*u_hH[i];ds+=w*u_hS[i];dl+=w*u_hL[i];}
+ float sw=smoothstep(.04,.25,h.y);
+ h.x=fract(h.x+dh*sw*(30./360.));
+ h.y=clamp(h.y*(1.+ds),0.,1.);
+ h.z=clamp(h.z*(1.+dl*.45*sw),0.,1.);
+ h.y=clamp(h.y*(1.+u_sat),0.,1.);
+ h.y=clamp(h.y*(1.+u_vib*(1.-h.y)),0.,1.);
+ h.z*=1.-u_chrome*.22*h.y*h.y;
+ float wb=max(0.,1.-abs(hd-3.8));h.z*=1.-u_chromeB*.3*wb*h.y;
+ c=hsv2rgb(h);
+ vec3 fw=u_filt>0.?mix(LUM,vec3(.55,.4,.05),u_filt):mix(LUM,vec3(.15,.8,.05),-u_filt);
+ c=mix(c,vec3(dot(c,fw)),u_mono);
+ float L2=dot(c,LUM);
+ c+=u_shCol*(1.-L2)*(1.-L2)+u_hiCol*L2*L2;
+ return c;
+}
+void main(){
+ vec3 o0=texture2D(u_img,v).rgb,o=o0;
+ float m=0.;
+ if(u_need>.5)m=u_ai>.5?texture2D(u_mask,v).r*mix(1.,skinCol(o0,u_rng*1.6),.6):skinCol(o0,u_rng);
+ float ex=u_ai>.5?texture2D(u_mask,v).g:0.;
+ if(u_need>.5&&(u_smooth>0.||u_acne>0.)&&ex<.99){
+  float S=min(1./u_tx.x,1./u_tx.y);
+  if(u_acne>0.){
+   float sc=dot(o0,LUM)-.6*(o0.r-o0.g);
+   for(int k=0;k<2;k++){
+    float Ra=S*(k==0?.011:.02);vec3 sur=vec3(0.);float ms=0.,mS=0.;
+    for(int i=0;i<16;i++){float a=float(i)*.3927;vec2 p=v+vec2(cos(a),sin(a))*Ra*u_tx;vec3 t=texture2D(u_img,p).rgb;sur+=t;ms+=texture2D(u_mask,p).r;mS+=dot(t,LUM)-.6*(t.r-t.g);}
+    sur/=16.;ms/=16.;mS/=16.;
+    float lim=sc+.45*(mS-sc),dk=0.;
+    for(int i=0;i<16;i++){float a=float(i)*.3927;vec3 t=texture2D(u_img,v+vec2(cos(a),sin(a))*Ra*u_tx).rgb;dk+=step(dot(t,LUM)-.6*(t.r-t.g),lim);}
+    float iso=1.-smoothstep(1.5,3.5,dk);
+    float mA=(u_ai>.5?ms:1.)*skinCol(sur,u_rng*(u_ai>.5?1.6:1.));
+    o=mix(o,sur,smoothstep(.015,.06,mS-sc)*iso*mA*u_acne*(1.-ex));
+   }
+
+  }
+  if(u_smooth>0.&&m>.01){
+   float Rs=S*.011*(.4+u_smooth);vec3 acc=o;float ws=1.;
+   for(int i=0;i<24;i++){float fi=float(i);float rr=Rs*sqrt((fi+.5)/24.);float a=fi*2.39996;
+    vec3 s=texture2D(u_img,v+vec2(cos(a),sin(a))*rr*u_tx).rgb;vec3 dd=s-o;float w=exp(-dot(dd,dd)/.018);acc+=s*w;ws+=w;}
+   vec3 g=(texture2D(u_img,v+vec2(1.5,0.)*u_tx).rgb+texture2D(u_img,v-vec2(1.5,0.)*u_tx).rgb+texture2D(u_img,v+vec2(0.,1.5)*u_tx).rgb+texture2D(u_img,v-vec2(0.,1.5)*u_tx).rgb)*.25;
+   o=mix(o,clamp(acc/ws+(o0-g)*u_tex,0.,1.),m*u_smooth*(1.-ex));
+  }
+ }
+ vec3 c=grade(o);
+ if(u_skOn>.5){
+  vec3 e=clamp(pow(pow(o,vec3(2.2))*exp2(u_ev),vec3(1./2.2)),0.,1.);
+  vec3 s=mix(clamp(c,0.,1.),e,u_prot);
+  s*=1.+u_skB*.5;
+  s.r*=1.+u_skW*.12;s.b*=1.-u_skW*.12;
+  s=mix(vec3(dot(s,LUM)),s,1.+u_skS);
+  s=mix(s,vec3(dot(s,LUM)),u_mono);
+  c=mix(c,clamp(s,0.,1.),m);
+ }
+ vec2 q=v-.5;float dv=dot(q,q)*2.;
+ c*=1.-u_vig*.7*smoothstep(.15,1.,dv);
+ vec2 gp=v*u_res/(min(u_res.x,u_res.y)/1000.)/u_gsize;
+ float g=vn(gp)+vn(gp*1.9+17.)*.5-.75;
+ float Lg=dot(c,LUM);
+ c+=g*u_grain*.2*(.35+.65*(1.-abs(Lg-.5)*2.));
+ c=mix(o,clamp(c,0.,1.),u_str);
+ if(u_show>.5){c=mix(c,vec3(1.,.15,.3),m*.65*(1.-ex));c=mix(c,vec3(.2,.6,1.),ex*m*.6);}
+ if(v.x<u_split)c=o0;
+ gl_FragColor=vec4(c,1.);
+}`;
+function hueCol(h,amt,k){const f=n=>{const x=(n+h/30)%12;return .5-.5*Math.max(-1,Math.min(x-3,9-x,1))};const r=f(0),g=f(8),b=f(4),m=(r+g+b)/3;return [(r-m)*amt*k,(g-m)*amt*k,(b-m)*amt*k]}
+function makeR(cv){
+  const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,premultipliedAlpha:false});
+  if(!gl)return null;
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  const mk=unit=>{gl.activeTexture(gl.TEXTURE0+unit);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+    [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]].forEach(([k,x])=>gl.texParameteri(gl.TEXTURE_2D,k,x));
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));return t};
+  const tx=mk(0),mx=mk(1);let tw=1,th=1;
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  const L={};const U=n=>L[n]||(L[n]=gl.getUniformLocation(pr,n));
+  const up=(unit,t,src)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)};
+  return{max:gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    set(src){up(0,tx,src);tw=src.width;th=src.height},
+    setMask(src){up(1,mx,src)},
+    draw(P,str,split,w,h,K){
+      if(cv.width!==w)cv.width=w;if(cv.height!==h)cv.height=h;
+      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+      gl.uniform2f(U('u_res'),gl.drawingBufferWidth,gl.drawingBufferHeight);
+      const f=(n,x)=>gl.uniform1f(U(n),x);
+      f('u_ev',P.ev);['con','hi','sh','fade','temp','tint','sat','vib','chrome','chromeB','mono','filt','grain','vig'].forEach(k=>f('u_'+k,P[k]/100));
+      f('u_gsize',P.gsize);f('u_str',str);f('u_split',split);
+      gl.uniform3fv(U('u_shCol'),hueCol(P.shHue,P.shAmt/100,.4));
+      gl.uniform3fv(U('u_hiCol'),hueCol(P.hiHue,P.hiAmt/100,.32));
+      ['hH','hS','hL'].forEach(k=>gl.uniform1fv(U('u_'+k),new Float32Array(P[k].map(x=>x/100))));
+      gl.uniform1i(U('u_img'),0);gl.uniform1i(U('u_mask'),1);
+      gl.uniform2f(U('u_tx'),1/tw,1/th);
+      f('u_need',K&&K.need?1:0);f('u_smooth',K?K.smooth/100:0);f('u_tex',K?K.tex/100:0);f('u_acne',K?K.acne/100:0);
+      f('u_skOn',K&&K.on?1:0);f('u_ai',K&&K.ai?1:0);f('u_show',K&&K.show?1:0);
+      f('u_prot',K?K.protect/100:0);f('u_rng',K?K.range/100:1);f('u_skB',K?K.bright/100:0);f('u_skW',K?K.warm/100:0);f('u_skS',K?K.sat/100:0);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }};
+}
+
+const cv=$('#cv'),stage=$('#stage');
+const R=makeR(cv);
+const cvT=document.createElement('canvas');
+const RT=R?makeR(cvT):null;
+if(!R){$('#nogl').style.display='block';cv.style.display='none'}
+
+/* ---------- state ---------- */
+let cur='chrome',P=base('chrome'),str=1,cmp=false,split=.5;
+let srcImg=null,srcW=0,srcH=0,fname='anh',basePrev=document.createElement('canvas'),prevCv=document.createElement('canvas'),thumbCv=document.createElement('canvas');
+const SKD={on:false,mode:'ai',protect:80,range:100,bright:0,warm:0,sat:0,show:false,smooth:0,tex:50,acne:0,bsize:1.5};
+let spots=[],brushOn=false;
+const needMask=()=>SK.on||SK.smooth>0||SK.acne>0||SK.show;
+let SK=clone(SKD);
+try{const s=JSON.parse(localStorage.getItem('fujilab.last')||'null');if(s&&s.P){P=Object.assign(clone(D),s.P);cur=s.cur||cur;str=s.str??1;if(s.SK)SK=Object.assign(clone(SKD),s.SK,{show:false})}}catch(e){}
+let hist=[],hi=-1;
+const maskCv=document.createElement('canvas');let maskOK=false,maskFor=null,faces=0,maskBusy=false;
+const skinK=()=>{const ai=SK.mode==='ai'&&maskOK;return Object.assign({},SK,{ai,need:needMask(),acne:ai&&faces?SK.acne:0})};
+
+/* ---------- UI build ---------- */
+const groups=[...new Set(SL.map(s=>s.g))];
+const fmt=(s,x)=>s.k==='ev'?(x>0?'+':'')+(+x).toFixed(2):s.k==='gsize'?(+x).toFixed(1):s.hue?Math.round(x)+'°':(s.min<0&&x>0?'+':'')+Math.round(x);
+$('#panels').innerHTML=groups.map((g,i)=>`<details ${i<2?'open':''}><summary>${g}</summary>${SL.filter(s=>s.g===g).map(s=>`<div class="sl ${s.hue?'hue':''}"><label for="s_${s.k}">${s.l}</label><output id="o_${s.k}"></output><input type="range" id="s_${s.k}" data-k="${s.k}" min="${s.min}" max="${s.max}" step="${s.st||1}"></div>`).join('')}</details>`).join('')+
+`<details><summary>Màu theo dải (HSL)</summary><div class="sw" id="sw">${HUES.map((h,i)=>`<button data-i="${i}" style="background:${h[1]}" title="${h[0]}" aria-label="${h[0]}"></button>`).join('')}</div>${HSL.map(s=>`<div class="sl"><label for="s_${s.k}">${s.l} <span class="hn"></span></label><output id="o_${s.k}"></output><input type="range" id="s_${s.k}" data-h="${s.k}" min="-100" max="100" step="1"></div>`).join('')}</details>`;
+
+function syncUI(){
+  SL.forEach(s=>{$('#s_'+s.k).value=P[s.k];$('#o_'+s.k).textContent=fmt(s,P[s.k])});
+  HSL.forEach(s=>{const x=P[s.k][hsel];$('#s_'+s.k).value=x;$('#o_'+s.k).textContent=(x>0?'+':'')+x});
+  document.querySelectorAll('.hn').forEach(e=>e.textContent='· '+HUES[hsel][0]);
+  document.querySelectorAll('#sw button').forEach((b,i)=>b.classList.toggle('on',i===hsel));
+  $('#str').value=Math.round(str*100);$('#strV').textContent=Math.round(str*100);
+  const pr=byId(cur);
+  $('#pname').textContent=pr?pr.name+(isDirty()?' · đã chỉnh':''):'Tùy chỉnh';
+  $('#pdesc').textContent=pr?pr.desc:'';
+  document.querySelectorAll('.film').forEach(b=>{const on=b.dataset.id===cur;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+  $('#undo').disabled=hi<=0;$('#redo').disabled=hi>=hist.length-1;
+  syncSkin();
+}
+function syncSkin(){
+  $('#skOn').checked=SK.on;$('#skBody').hidden=!SK.on;
+  document.querySelectorAll('.segc button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===SK.mode));
+  $('#skShow').setAttribute('aria-pressed',SK.show);
+  SKS.concat(BEA).forEach(s=>{$('#k_'+s.k).value=SK[s.k];$('#ko_'+s.k).textContent=skf(s,SK[s.k])});
+  $('#brush').setAttribute('aria-pressed',brushOn);stage.classList.toggle('brushing',brushOn);
+  $('#spUndo').disabled=!spots.length;$('#spClear').disabled=!spots.length;$('#spClear').textContent=spots.length?'Xóa hết điểm ('+spots.length+')':'Xóa hết điểm';
+  if(!needMask())skStat('Vùng da sẽ được tách khi bạn bật bảo vệ màu da, làm mịn hoặc xóa mụn tự động.');
+  else if(SK.mode==='ai'&&maskOK)skStat('AI đã tách vùng da người'+(faces?', khoanh vùng mắt, môi, lông mày của '+faces+' khuôn mặt để không bị làm mịn.':'.')+' Bấm "Xem vùng da đã chọn" để kiểm tra.');
+  if(SK.acne>0&&!maskBusy&&!(SK.mode==='ai'&&maskOK&&faces))skStat('Xóa mụn tự động cần chế độ AI tách người và nhận ra khuôn mặt, để không xóa nhầm mắt. Ảnh này hãy dùng Cọ xóa mụn.');
+  if(needMask()&&SK.mode==='color')skStat('Chọn theo màu da: nhanh, nhưng có thể dính cả gỗ, cát hay tường vàng. Chỉnh "Độ rộng vùng da" nếu cần.');
+}
+function skStat(m){$('#skStat').textContent=m}
+const isDirty=()=>JSON.stringify(P)!==JSON.stringify(base(cur));
+
+function push(){
+  const s=JSON.stringify({P,cur,str,SK,spots});
+  if(hist[hi]===s)return;
+  hist=hist.slice(0,hi+1);hist.push(s);if(hist.length>100)hist.shift();hi=hist.length-1;
+  try{localStorage.setItem('fujilab.last',s)}catch(e){}
+  syncUI();
+}
+function restore(s){const o=JSON.parse(s);P=o.P;cur=o.cur;str=o.str;if(o.SK)SK=o.SK;const sp=JSON.stringify(o.spots||[]);if(sp!==JSON.stringify(spots)){spots=o.spots||[];applySpots()}syncUI();req();computeMask();try{localStorage.setItem('fujilab.last',s)}catch(e){}}
+
+$('#panels').addEventListener('input',e=>{
+  const t=e.target;if(t.type!=='range')return;
+  if(t.dataset.k){P[t.dataset.k]=+t.value;const s=SL.find(x=>x.k===t.dataset.k);$('#o_'+s.k).textContent=fmt(s,+t.value)}
+  else if(t.dataset.h){P[t.dataset.h][hsel]=+t.value;$('#o_'+t.dataset.h).textContent=(t.value>0?'+':'')+t.value}
+  req();
+});
+$('#panels').addEventListener('change',e=>{if(e.target.type==='range')push()});
+$('#panels').addEventListener('dblclick',e=>{
+  const row=e.target.closest('.sl');if(!row)return;const inp=row.querySelector('input');const B=base(cur);
+  if(inp.dataset.k)P[inp.dataset.k]=B[inp.dataset.k];else P[inp.dataset.h][hsel]=B[inp.dataset.h][hsel];
+  push();req();
+});
+$('#panels').addEventListener('click',e=>{const b=e.target.closest('#sw button');if(b){hsel=+b.dataset.i;syncUI()}});
+$('#str').addEventListener('input',e=>{str=e.target.value/100;$('#strV').textContent=e.target.value;req()});
+$('#str').addEventListener('change',push);
+
+/* ---------- film strip ---------- */
+function renderStrip(){
+  let last='';
+  const items=all().map(p=>{const g=p.mine?'Của bạn':p.g;const lab=g!==last?`<span class="grp">${g}</span>`:'';last=g;
+    const nm=String(p.name).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+    return lab+`<button class="film" role="option" data-id="${p.id}" title="${nm}"><canvas width="220" height="146"></canvas><span>${nm}</span>${p.mine?'<b class="x" data-del="'+p.id+'" aria-label="Xóa">×</b>':''}</button>`}).join('');
+  $('#strip').innerHTML=items;
+  thumbs();syncUI();
+}
+$('#strip').addEventListener('click',e=>{
+  const d=e.target.closest('[data-del]');
+  if(d){MINE=MINE.filter(m=>m.id!==d.dataset.del);try{localStorage.setItem('fujilab.recipes',JSON.stringify(MINE))}catch(x){}if(cur===d.dataset.del)cur='provia';renderStrip();return}
+  const b=e.target.closest('.film');if(!b)return;
+  cur=b.dataset.id;P=base(cur);push();req();
+});
+function thumbs(){
+  if(!RT||!thumbCv.width)return;
+  RT.set(thumbCv);
+  document.querySelectorAll('.film').forEach(b=>{const pr=byId(b.dataset.id);if(!pr)return;RT.draw(base(pr.id),1,-1,220,146);const c=b.querySelector('canvas').getContext('2d');c.drawImage(cvT,0,0)});
+}
+
+/* ---------- image loading ---------- */
+function setSource(img,w,h){
+  srcImg=img;srcW=w;srcH=h;
+  const cap=Math.min(R?R.max:2048,2048),s=Math.min(1,cap/Math.max(w,h));
+  prevCv.width=Math.round(w*s);prevCv.height=Math.round(h*s);
+  basePrev.width=prevCv.width;basePrev.height=prevCv.height;basePrev.getContext('2d').drawImage(img,0,0,prevCv.width,prevCv.height);
+  prevCv.getContext('2d',{willReadFrequently:true}).drawImage(basePrev,0,0);healCanvas(prevCv,spots);
+  thumbCv.width=220;thumbCv.height=146;
+  const tc=thumbCv.getContext('2d'),ar=220/146;let sw=w,sh=h,sx=0,sy=0;
+  if(w/h>ar){sw=h*ar;sx=(w-sw)/2}else{sh=w/ar;sy=(h-sh)/2}
+  tc.drawImage(img,sx,sy,sw,sh,0,0,220,146);
+  if(R)R.set(prevCv);
+  thumbs();fit();
+}
+function loadFile(f){
+  if(!f||!/^image\//.test(f.type)){toast('Hãy chọn một file ảnh (JPG, PNG, WebP).');return}
+  const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{fname=(f.name||'anh').replace(/\.[^.]+$/,'');maskOK=false;spots=[];hist=[];hi=-1;setSource(im,im.naturalWidth,im.naturalHeight);$('#sampleTag').style.display='none';$('#aiOut').textContent='';push();computeMask()};
+  im.onerror=()=>toast('Không đọc được ảnh này (ảnh HEIC hãy đổi sang JPG trước).');
+  im.src=u;
+}
+$('#file').addEventListener('change',e=>{loadFile(e.target.files[0]);e.target.value=''});
+stage.addEventListener('dragover',e=>{e.preventDefault();stage.classList.add('drag')});
+stage.addEventListener('dragleave',()=>stage.classList.remove('drag'));
+stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drag');loadFile(e.dataTransfer.files[0])});
+window.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it)loadFile(it.getAsFile())});
+
+/* ---------- sample photo, drawn here ---------- */
+function sample(){
+  const c=document.createElement('canvas');c.width=1500;c.height=1000;const x=c.getContext('2d');
+  let g=x.createLinearGradient(0,0,0,620);g.addColorStop(0,'#5d9ad8');g.addColorStop(.6,'#a9cbe8');g.addColorStop(1,'#f4caa0');x.fillStyle=g;x.fillRect(0,0,1500,640);
+  g=x.createRadialGradient(1120,470,10,1120,470,260);g.addColorStop(0,'rgba(255,240,200,1)');g.addColorStop(.15,'rgba(255,214,150,.9)');g.addColorStop(1,'rgba(255,200,140,0)');x.fillStyle=g;x.fillRect(800,200,700,500);
+  x.fillStyle='rgba(255,255,255,.75)';[[300,170,90],[380,150,70],[460,180,80],[900,120,60],[960,110,50]].forEach(([a,b,r])=>{x.beginPath();x.ellipse(a,b,r*1.6,r*.55,0,0,7);x.fill()});
+  x.fillStyle='#6f87a8';x.beginPath();x.moveTo(0,560);[[180,470],[360,540],[560,430],[760,520],[980,450],[1200,530],[1500,470],[1500,640],[0,640]].forEach(p=>x.lineTo(...p));x.fill();
+  g=x.createLinearGradient(0,600,0,1000);g.addColorStop(0,'#5f9a3e');g.addColorStop(1,'#2e5a24');x.fillStyle=g;x.beginPath();x.moveTo(0,640);x.bezierCurveTo(400,560,900,690,1500,600);x.lineTo(1500,1000);x.lineTo(0,1000);x.fill();
+  x.fillStyle='#cdb48a';x.beginPath();x.moveTo(640,1000);x.bezierCurveTo(700,820,760,720,820,660);x.lineTo(850,660);x.bezierCurveTo(860,740,960,860,1080,1000);x.fill();
+  x.fillStyle='#e9c46a';x.fillRect(250,560,260,190);x.fillStyle='#b83a2e';x.beginPath();x.moveTo(225,565);x.lineTo(380,470);x.lineTo(535,565);x.fill();
+  x.fillStyle='#2b5f8a';x.fillRect(290,610,60,60);x.fillRect(410,610,60,60);x.fillStyle='#6b3b22';x.fillRect(355,665,50,85);
+  for(let i=0;i<70;i++){const a=1000+Math.sin(i*7.1)*420,b=640+((i*53)%120),r=18+(i%5)*6;x.fillStyle=['#3d7a2c','#4f8f35','#2f6626','#6aa043'][i%4];x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+  x.fillStyle='#e0a98a';x.beginPath();x.arc(700,770,34,0,7);x.fill();x.fillStyle='#d6402e';x.fillRect(668,805,64,120);x.fillStyle='#232a3a';x.fillRect(672,925,24,70);x.fillRect(704,925,24,70);
+  x.fillStyle='#1f2a1c';x.beginPath();x.arc(700,750,36,Math.PI,0);x.fill();
+  setSource(c,1500,1000);
+}
+
+/* ---------- render & layout ---------- */
+let raf=0;const req=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+function draw(){raf=0;if(!R||!prevCv.width)return;const r=cv.getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,2);
+  const w=Math.min(prevCv.width,Math.round(r.width*dpr))||prevCv.width,h=Math.round(w*prevCv.height/prevCv.width);
+  R.draw(P,str,cmp?split:-1,w,h,skinK());placeSplit();}
+function fit(){
+  if(!prevCv.width)return;const pad=24,W=stage.clientWidth-pad*2,H=stage.clientHeight-pad*2;
+  const s=Math.min(W/prevCv.width,H/prevCv.height);cv.style.width=Math.max(50,Math.floor(prevCv.width*s))+'px';cv.style.height=Math.max(30,Math.floor(prevCv.height*s))+'px';req();
+}
+const ro=new ResizeObserver(fit);ro.observe(stage);
+function placeSplit(){const on=cmp;['#split','#tagA','#tagB'].forEach(s=>$(s).style.display=on?'block':'none');if(!on)return;
+  const r=cv.getBoundingClientRect(),sr=stage.getBoundingClientRect();$('#split').style.left=(r.left-sr.left+r.width*split-1)+'px';
+  $('#split').style.top=(r.top-sr.top)+'px';$('#split').style.bottom='auto';$('#split').style.height=r.height+'px'}
+$('#cmp').addEventListener('click',()=>{cmp=!cmp;$('#cmp').setAttribute('aria-pressed',cmp);req()});
+let dragging=false;
+const setSplit=e=>{const r=cv.getBoundingClientRect();split=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));req()};
+stage.addEventListener('pointerdown',e=>{
+  if(brushOn){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+    if(x>=0&&x<=1&&y>=0&&y<=1){spots.push({x:+x.toFixed(4),y:+y.toFixed(4),r:SK.bsize/100});applySpots();push();if(e.pointerType==='touch')showBrushC(e)}return}
+  if(!cmp)return;dragging=true;stage.setPointerCapture(e.pointerId);setSplit(e)});
+stage.addEventListener('pointermove',e=>{if(dragging)setSplit(e)});
+stage.addEventListener('pointerup',()=>dragging=false);
+
+/* ---------- history & buttons ---------- */
+$('#undo').addEventListener('click',()=>{if(hi>0)restore(hist[--hi])});
+$('#redo').addEventListener('click',()=>{if(hi<hist.length-1)restore(hist[++hi])});
+$('#reset').addEventListener('click',()=>{P=base(cur);str=1;push();req()});
+window.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='z'||/TEXTAREA|INPUT/.test(e.target.tagName)&&e.target.type!=='range')return;e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click()});
+$('#saveRow').addEventListener('submit',e=>{e.preventDefault();const n=$('#saveName').value.trim()||('Công thức '+(MINE.length+1));
+  const id='u'+Date.now();MINE.push({id,name:n,desc:'Công thức bạn đã lưu.',p:clone(P),mine:true});
+  try{localStorage.setItem('fujilab.recipes',JSON.stringify(MINE))}catch(x){}
+  cur=id;$('#saveName').value='';renderStrip();push();toast('Đã lưu "'+n+'" vào dải phim.')});
+$('#copy').addEventListener('click',async()=>{
+  const pr=byId(cur),B=clone(D),lines=['Phòng màu Fuji — '+(pr?pr.name:'Tùy chỉnh'),'Cường độ: '+Math.round(str*100)+'%'];
+  SL.forEach(s=>{if(P[s.k]!==B[s.k]&&!(s.k.endsWith('Hue')&&!P[s.k.replace('Hue','Amt')]))lines.push(s.l+': '+fmt(s,P[s.k]))});
+  HSL.forEach(s=>P[s.k].forEach((x,i)=>{if(x)lines.push(s.l+' '+HUES[i][0]+': '+(x>0?'+':'')+x)}));
+  try{await navigator.clipboard.writeText(lines.join('\n'));toast('Đã sao chép thông số.')}catch(e){toast('Trình duyệt không cho sao chép.')}
+});
+
+/* ---------- export ---------- */
+
+$('#exp').addEventListener('click',async()=>{
+  if(!RT||!srcImg)return;const btn=$('#exp');btn.disabled=true;btn.textContent='Đang xuất…';
+  try{
+    const cap=Math.min(RT.max,6000),s=Math.min(1,cap/Math.max(srcW,srcH)),w=Math.round(srcW*s),h=Math.round(srcH*s);
+    const fc=document.createElement('canvas');fc.width=w;fc.height=h;fc.getContext('2d',{willReadFrequently:true}).drawImage(srcImg,0,0,w,h);healCanvas(fc,spots);
+    RT.set(fc);if(maskOK)RT.setMask(maskCv);RT.draw(P,str,-1,w,h,skinK());
+    const blob=await new Promise(r=>cvT.toBlob(r,'image/jpeg',.92));
+    RT.set(thumbCv);
+    const name=fname.replace(/[^\p{L}\p{N} ._-]/gu,'')+'_fuji.jpg';
+    if(/iP(hone|ad|od)/.test(navigator.userAgent))showModal(blob);
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Đã tải ảnh xuống.')}
+  }catch(e){console.error(e);toast('Xuất ảnh thất bại, hãy thử ảnh nhỏ hơn.')}
+  btn.disabled=false;btn.textContent='Xuất ảnh JPEG';
+});
+let mUrl='';
+function showModal(blob){if(mUrl)URL.revokeObjectURL(mUrl);mUrl=URL.createObjectURL(blob);$('#mImg').src=mUrl;$('#modal').style.display='grid'}
+$('#mClose').addEventListener('click',()=>$('#modal').style.display='none');
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
+
+/* ---------- AI ---------- */
+const CHIPS=['Phố đi bộ chiều tà, ấm và hoài cổ','Chân dung da sáng, mềm mại','Phong cảnh xanh mát, trong trẻo','Không khí điện ảnh, trầm buồn','Ảnh đường phố kiểu báo chí','Trắng đen kịch tính'];
+$('#chips').innerHTML=CHIPS.map(c=>`<button type="button">${c}</button>`).join('');
+$('#chips').addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){$('#aiText').value=e.target.textContent;askAI()}});
+let busy=false;
+$('#aiGo').disabled=$('#aiAuto').disabled=false;$('#aiStat').textContent='';
+$('#aiGo').addEventListener('click',()=>askAI());
+$('#aiAuto').addEventListener('click',()=>{$('#aiText').value='';askAI()});
+const rng={};SL.forEach(s=>rng[s.k]=s);
+function smallBlob(){const s=Math.min(1,640/Math.max(srcW,srcH)),c=document.createElement('canvas');c.width=Math.round(srcW*s);c.height=Math.round(srcH*s);c.getContext('2d').drawImage(srcImg,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
+async function askAI(){
+  if(busy||!srcImg)return;busy=true;$('#aiGo').disabled=$('#aiAuto').disabled=true;$('#aiStat').textContent='AI đang xem ảnh và chọn màu…';
+  const text=$('#aiText').value.trim().slice(0,300);
+  try{
+    const blob=await smallBlob(),image=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.readAsDataURL(blob)});
+    const resp=await fetch('/api/suggest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,current:P,image})});
+    if(resp.status===429)throw{code:'rate_limited'};
+    if(!resp.ok)throw{message:'http '+resp.status};
+    const r=await resp.json();
+    if(!r||typeof r!=='object')throw{message:'bad'};
+    const id=byId(r.preset)?r.preset:cur;const N=base(id);
+    const pa=r.params&&typeof r.params==='object'?r.params:{};
+    for(const k in pa){
+      if(rng[k]&&typeof pa[k]==='number'){const s=rng[k];N[k]=Math.max(s.min,Math.min(s.max,pa[k]))}
+      else if(['hH','hS','hL'].includes(k)&&Array.isArray(pa[k]))N[k]=N[k].map((x,i)=>typeof pa[k][i]==='number'?Math.max(-100,Math.min(100,Math.round(pa[k][i]))):x);
+    }
+    cur=id;P=N;if(typeof r.strength==='number')str=Math.max(0,Math.min(100,r.strength))/100;
+    push();req();
+    $('#aiOut').textContent=typeof r.explain==='string'?r.explain:'';
+    $('#aiStat').textContent='Đã áp dụng. Bạn có thể tinh chỉnh tiếp hoặc bấm Hoàn tác.';
+  }catch(e){
+    if(e&&e.code==='rate_limited'){$('#aiStat').textContent='Hết lượt AI miễn phí, hãy thử lại sau (bạn vẫn chỉnh tay đầy đủ được).'}
+    else{$('#aiStat').textContent='AI chưa trả lời được, hãy thử lại.';console.error(e)}
+  }
+  busy=false;$('#aiGo').disabled=$('#aiAuto').disabled=false;
+}
+
+/* ---------- skin protection ---------- */
+const SKS=[
+{k:'protect',l:'Giữ màu da gốc',min:0,max:100},
+{k:'range',l:'Độ rộng vùng da',min:50,max:150},
+{k:'bright',l:'Sáng da',min:-50,max:50},
+{k:'warm',l:'Ấm da (hồng hào ↔ lạnh)',min:-50,max:50},
+{k:'sat',l:'Bão hòa da',min:-50,max:50}
+];
+const BEA=[
+{k:'smooth',l:'Độ mịn da',min:0,max:100},
+{k:'tex',l:'Giữ kết cấu da',min:0,max:100},
+{k:'acne',l:'Xóa mụn tự động',min:0,max:100},
+{k:'bsize',l:'Cỡ cọ xóa mụn',min:.5,max:6,st:.1}
+];
+const skf=(s,x)=>s.k==='bsize'?(+x).toFixed(1)+'%':(s.min<0&&x>0?'+':'')+x;
+const slH=a=>a.map(s=>`<div class="sl"><label for="k_${s.k}">${s.l}</label><output id="ko_${s.k}"></output><input type="range" id="k_${s.k}" data-sk="${s.k}" min="${s.min}" max="${s.max}" step="${s.st||1}"></div>`).join('');
+$('#skSl').innerHTML=slH(SKS);$('#beSl').innerHTML=slH(BEA);
+const allSk=SKS.concat(BEA);
+$('#skin').addEventListener('input',e=>{const k=e.target.dataset.sk;if(!k)return;SK[k]=+e.target.value;$('#ko_'+k).textContent=skf(allSk.find(x=>x.k===k),SK[k]);if(k==='bsize')showBrushC(null);else req()});
+$('#skin').addEventListener('change',e=>{if(!e.target.dataset.sk)return;push();computeMask()});
+$('#skin').addEventListener('dblclick',e=>{const i=e.target.closest('.sl')?.querySelector('input[data-sk]');if(i){SK[i.dataset.sk]=SKD[i.dataset.sk];push();req();computeMask()}});
+$('#skOn').addEventListener('change',e=>{SK.on=e.target.checked;if(!SK.on)SK.show=false;push();req();computeMask()});
+document.querySelectorAll('.segc button').forEach(b=>b.addEventListener('click',()=>{SK.mode=b.dataset.m;push();req();computeMask()}));
+$('#skShow').addEventListener('click',()=>{SK.show=!SK.show;syncSkin();req();computeMask()});
+
+let seg=null,segP=null,face=null,FL=null;
+async function loadModel(url){
+  const r=await fetch(url);if(!r.ok)throw new Error('model '+r.status);
+  const t=(await r.text()).replace(/\s+/g,''),pad=(t.match(/=*$/)||[''])[0].length,out=new Uint8Array(t.length/4*3-pad);
+  let o=0;const C=1<<22;
+  for(let i=0;i<t.length;i+=C){const b=atob(t.slice(i,i+C));for(let j=0;j<b.length;j++)out[o++]=b.charCodeAt(j)}
+  return out;
+}
+function getSeg(){
+  if(seg)return Promise.resolve(seg);
+  if(!segP)segP=(async()=>{
+    const B=document.baseURI,u=p=>new URL(p,B).href;
+    const V=await import(u('lib/vision_bundle.js'));
+    const fs={wasmLoaderPath:u('wasm/vision_wasm_internal.js'),wasmBinaryPath:u('wasm/vision_wasm_internal.wasm')};
+    try{face=await V.FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:u('model/face_landmarker.task'),delegate:'CPU'},runningMode:'IMAGE',numFaces:6});FL=V.FaceLandmarker}catch(e){console.warn('face landmarks unavailable',e)}
+    seg=await V.ImageSegmenter.createFromOptions({wasmLoaderPath:u('wasm/vision_wasm_internal.js'),wasmBinaryPath:u('wasm/vision_wasm_internal.wasm')},
+      {baseOptions:{modelAssetPath:u('model/selfie_multiclass.tflite'),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true});
+    return seg;
+  })().catch(e=>{segP=null;throw e});
+  return segP;
+}
+async function computeMask(){
+  if(!needMask()||SK.mode!=='ai'||!srcImg)return;
+  const tok=srcImg;if(maskFor===tok)return;maskFor=tok;maskBusy=true;
+  skStat(seg?'AI đang tách người…':'Đang tải mô hình AI tách người (lần đầu khoảng 30 MB)…');
+  try{
+    const s=await getSeg();if(srcImg!==tok)return;
+    skStat('AI đang tách người…');
+    await new Promise(r=>setTimeout(r,30));
+    const sc=Math.min(1,1024/Math.max(srcW,srcH)),c=document.createElement('canvas');
+    c.width=Math.round(srcW*sc);c.height=Math.round(srcH*sc);c.getContext('2d').drawImage(srcImg,0,0,c.width,c.height);
+    let found=0,tot=1;
+    const ex=faceZones(c,c.width,c.height);
+    s.segment(c,res=>{
+      const M=res.confidenceMasks,a=M[2].getAsFloat32Array(),b=M[3].getAsFloat32Array(),w=M[2].width,h=M[2].height;
+      maskCv.width=w;maskCv.height=h;tot=w*h;
+      const x=maskCv.getContext('2d'),id=x.createImageData(w,h),d=id.data;
+      for(let i=0;i<tot;i++){const q=Math.min(1,a[i]+b[i]);if(q>.5)found++;const y=q*255;d[i*4]=d[i*4+1]=d[i*4+2]=y;d[i*4+3]=255}
+      if(ex&&w===c.width&&h===c.height)for(let i=0;i<tot;i++)d[i*4+1]=ex[i*4];
+      else for(let i=0;i<tot;i++)d[i*4+1]=0;
+      x.putImageData(id,0,0);
+    });
+    if(srcImg!==tok)return;
+    if(R)R.setMask(maskCv);
+    maskOK=found>tot*.002;
+    skStat(maskOK?'AI đã tách vùng da người'+(faces?', khoanh vùng mắt, môi, lông mày của '+faces+' khuôn mặt để không bị làm mịn.':'.')+' Bấm "Xem vùng da đã chọn" để kiểm tra.':'AI không thấy người trong ảnh, đang chọn theo màu da thay thế.');
+  }catch(e){
+    console.error(e);maskOK=false;maskFor=null;
+    skStat('Không chạy được AI tách người ở đây, đang chọn theo màu da thay thế.');
+  }
+  maskBusy=false;if(SK.acne>0&&!(maskOK&&faces))syncSkin();
+  req();
+}
+
+function hull(pts){
+  pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
+  for(const p of pts){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(const p of pts.reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  return lo.slice(0,-1).concat(up.slice(0,-1));
+}
+function faceZones(c,w,h){
+  faces=0;if(!face||!FL)return null;
+  let r;try{r=face.detect(c)}catch(e){console.warn(e);return null}
+  const ex=document.createElement('canvas');ex.width=w;ex.height=h;const g=ex.getContext('2d');
+  g.fillStyle=g.strokeStyle='#fff';g.lineJoin='round';
+  const ids=set=>[...new Set(set.flatMap(e=>[e.start,e.end]))];
+  const groups=[[FL.FACE_LANDMARKS_LEFT_EYE,.03],[FL.FACE_LANDMARKS_RIGHT_EYE,.03],[FL.FACE_LANDMARKS_LEFT_EYEBROW,.015],[FL.FACE_LANDMARKS_RIGHT_EYEBROW,.015],[FL.FACE_LANDMARKS_LIPS,.015]].filter(x=>x[0]);
+  for(const lm of (r&&r.faceLandmarks)||[]){
+    faces++;
+    const P=i=>[lm[i].x*w,lm[i].y*h],fw=Math.hypot(P(234)[0]-P(454)[0],P(234)[1]-P(454)[1]);
+    const zone=(pts,wd)=>{const hl=hull(pts);if(hl.length<3)return;g.lineWidth=fw*wd;g.beginPath();hl.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill();g.stroke()};
+    for(const [set,wd] of groups)zone(ids(set).map(P),wd);
+    zone([2,97,98,64,326,327,294].map(P),.012);
+  }
+  if(!faces)return null;
+  const b=document.createElement('canvas');b.width=w;b.height=h;const bg=b.getContext('2d');bg.filter='blur('+Math.max(1,Math.round(Math.min(w,h)*.004))+'px)';bg.drawImage(ex,0,0);
+  return bg.getImageData(0,0,w,h).data;
+}
+
+/* ---------- blemish brush (patch healing) ---------- */
+function healCanvas(cv,list){
+  if(!list.length)return;
+  const W=cv.width,H=cv.height,S=Math.min(W,H),ctx=cv.getContext('2d',{willReadFrequently:true});
+  for(const sp of list){
+    const cx=sp.x*W,cy=sp.y*H,r=Math.max(2,sp.r*S),dist=r*3.2,pad=Math.ceil(dist+r*1.3)+2;
+    const x0=Math.max(0,Math.floor(cx-pad)),y0=Math.max(0,Math.floor(cy-pad)),x1=Math.min(W,Math.ceil(cx+pad)),y1=Math.min(H,Math.ceil(cy+pad));
+    const bw=x1-x0,bh=y1-y0;if(bw<4||bh<4)continue;
+    const im=ctx.getImageData(x0,y0,bw,bh),d=im.data,src=new Uint8ClampedArray(d);
+    const tx=cx-x0,ty=cy-y0,N=24,RR=r*1.15;
+    const px=(x,y,c)=>{x=Math.max(0,Math.min(bw-1,Math.round(x)));y=Math.max(0,Math.min(bh-1,Math.round(y)));return src[(y*bw+x)*4+c]};
+    const ring=(ox,oy)=>{const a=[];for(let k=0;k<N;k++){const t=k/N*6.2832,x=tx+ox+Math.cos(t)*RR,y=ty+oy+Math.sin(t)*RR;a.push([px(x,y,0),px(x,y,1),px(x,y,2)])}return a};
+    const T=ring(0,0);
+    const lum=(x,y)=>(px(x,y,0)*.3+px(x,y,1)*.59+px(x,y,2)*.11);
+    let best={ox:0,oy:0,m:null},bs=1e18;
+    for(const dm of [2.2,3.2])for(let k=0;k<12;k++){const t=(k+dm)/12*6.2832,ox=Math.cos(t)*r*dm,oy=Math.sin(t)*r*dm;
+      if(tx+ox-r<0||ty+oy-r<0||tx+ox+r>=bw||ty+oy+r>=bh)continue;
+      const ins=[];for(const rf of [0,.4,.8])for(let i=0;i<(rf?8:1);i++){const q=i/8*6.2832;ins.push(lum(tx+ox+Math.cos(q)*r*rf,ty+oy+Math.sin(q)*r*rf))}
+      const mm=ins.reduce((p,q)=>p+q)/ins.length,iv=ins.reduce((p,q)=>p+(q-mm)*(q-mm),0)/ins.length;
+      const e=iv+dm*8;if(e<bs){bs=e;best={ox,oy,m:mm}}}
+    const Q=T.map((v,k)=>{const t=k/N*6.2832;return[tx+Math.cos(t)*RR,ty+Math.sin(t)*RR]});
+    for(let y=Math.max(0,Math.floor(ty-RR));y<Math.min(bh,Math.ceil(ty+RR));y++)for(let x=Math.max(0,Math.floor(tx-RR));x<Math.min(bw,Math.ceil(tx+RR));x++){
+      const dd=Math.hypot(x-tx,y-ty);if(dd>=RR)continue;
+      const a=dd<r*.8?1:1-(dd-r*.8)/(RR-r*.8),f=a*a*(3-2*a);
+      let ws=0,fr=0,fg=0,fb=0;
+      for(let k=0;k<N;k++){const w=1/((x-Q[k][0])**2+(y-Q[k][1])**2+.5);ws+=w;fr+=T[k][0]*w;fg+=T[k][1]*w;fb+=T[k][2]*w}
+      const det=best.m===null?0:Math.max(-14,Math.min(14,lum(x+best.ox,y+best.oy)-best.m))*.8;
+      const i=(y*bw+x)*4,fill=[fr/ws,fg/ws,fb/ws];
+      for(let c=0;c<3;c++)d[i+c]=d[i+c]*(1-f)+(fill[c]+det)*f;
+    }
+    ctx.putImageData(im,x0,y0);
+  }
+}
+function applySpots(){
+  if(!basePrev.width)return;
+  const x=prevCv.getContext('2d',{willReadFrequently:true});x.drawImage(basePrev,0,0);
+  healCanvas(prevCv,spots);if(R)R.set(prevCv);req();
+}
+const bc=$('#brushC');
+function showBrushC(e){
+  if(!brushOn){bc.style.display='none';return}
+  const r=cv.getBoundingClientRect(),sr=stage.getBoundingClientRect(),d=Math.max(6,SK.bsize/100*Math.min(r.width,r.height)*2);
+  bc.style.width=bc.style.height=d+'px';
+  if(e){bc.style.left=(e.clientX-sr.left)+'px';bc.style.top=(e.clientY-sr.top)+'px'}
+  else if(!bc.style.left){bc.style.left=(r.left-sr.left+r.width/2)+'px';bc.style.top=(r.top-sr.top+r.height/2)+'px'}
+  bc.style.display='block';
+}
+stage.addEventListener('pointermove',e=>{if(brushOn&&e.pointerType!=='touch')showBrushC(e)});
+stage.addEventListener('pointerleave',()=>{bc.style.display='none'});
+function setBrush(on){brushOn=on;syncSkin();showBrushC(null);if(on)toast('Chạm hoặc nhấp vào nốt mụn trên ảnh. Esc để thoát.')}
+$('#brush').addEventListener('click',()=>setBrush(!brushOn));
+$('#spUndo').addEventListener('click',()=>{spots.pop();applySpots();push()});
+$('#spClear').addEventListener('click',()=>{spots=[];applySpots();push()});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&brushOn)setBrush(false)});
+
+/* ---------- start ---------- */
+sample();renderStrip();push();computeMask();
+const on=document.querySelector('.film.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'});
+}
+</script>
+</body>
+</html>
