@@ -34,19 +34,19 @@ header h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--mut
 <header>
   <h1>Phòng màu Fuji<small>Chỉnh ảnh theo màu phim Fujifilm, có AI gợi ý</small></h1>
   <div class="tools">
-    <label class="btn" title="Tải ảnh lên (hoặc kéo thả / dán)">Tải ảnh lên<input type="file" id="file" accept="image/*"></label>
-    <button id="undo" title="Hoàn tác (Ctrl+Z)" disabled>Hoàn tác</button>
-    <button id="redo" title="Làm lại (Ctrl+Shift+Z)" disabled>Làm lại</button>
-    <button id="cmp" aria-pressed="false" title="So sánh trước / sau">So sánh</button>
-    <button id="exp" class="pri">Xuất ảnh JPEG</button>
+    <label class="btn" title="Tải ảnh lên (hoặc kéo thả / dán)" aria-label="Tải ảnh lên"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v4h16v-4"/></svg><span>Tải ảnh lên</span><input type="file" id="file" accept="image/*"></label>
+    <button id="undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Hoàn tác</span></button>
+    <button id="redo" title="Làm lại (Ctrl+Shift+Z)" aria-label="Làm lại" disabled><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg><span>Làm lại</span></button>
+    <button id="cmp" aria-pressed="false" title="So sánh trước / sau" aria-label="So sánh"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M5 5h14v14H5z"/></svg><span>So sánh</span></button>
+    <button id="exp" class="pri" aria-label="Xuất ảnh JPEG"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span>Xuất ảnh JPEG</span></button>
   </div>
 </header>
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1fr)}
-@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 370px;height:calc(100vh - 66px);height:calc(100dvh - 66px)}#side{overflow:auto;border-inline-start:1px solid var(--line)}#left{display:flex;flex-direction:column;overflow:hidden}}
+@media(min-width:900px),(min-width:680px) and (min-aspect-ratio:4/5){body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}main{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) clamp(300px,34vw,370px)}#side{overflow:auto;border-inline-start:1px solid var(--line)}#left{display:flex;flex-direction:column;overflow:hidden;min-height:0}#tabs{display:none}}
 #stage{position:relative;background:var(--stage);display:grid;place-items:center;height:58vh;flex:1;overflow:hidden;touch-action:none}
-@media(min-width:900px){#stage{height:auto}}
+@media(min-width:900px),(min-width:680px) and (min-aspect-ratio:4/5){#stage{height:auto}}
 #cv{display:block;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 #stage.drag{outline:3px dashed var(--acc);outline-offset:-10px}
 .tag{position:absolute;font:500 12px/1 Inter,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:6px 9px;border-radius:6px;pointer-events:none}
@@ -99,6 +99,7 @@ input[type=range]{accent-color:var(--acc);height:28px;cursor:pointer}
     </div>
   </div>
 </section>
+<nav id="tabs" role="tablist" aria-label="Nhóm điều khiển"><button data-t="film" role="tab">Phim</button><button data-t="adj" role="tab">Chỉnh</button><button data-t="skin" role="tab">Da &amp; mụn</button><button data-t="ai" role="tab">AI</button></nav>
 
 <style>
 #side{background:var(--panel)}
@@ -197,6 +198,42 @@ summary::after{content:"+";color:var(--mute)}details[open] summary::after{conten
   <p class="note">Mô phỏng gần đúng phong cách màu phim, không liên kết với Fujifilm. Ảnh được xử lý ngay trên trình duyệt của bạn, kể cả việc tách da người; khi bấm dùng trợ lý màu AI, một bản thu nhỏ của ảnh được gửi tới Google Gemini để phân tích. Trợ lý dùng gói miễn phí của Gemini, theo điều khoản của gói này Google có thể dùng dữ liệu gửi lên để cải thiện sản phẩm của họ — đừng dùng trợ lý AI với ảnh riêng tư.</p>
 </aside>
 </main>
+<style>
+.ic{width:18px;height:18px;flex:none}
+#tabs{display:none;gap:4px;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line);border-top:1px solid var(--line)}
+#tabs button{flex:1;min-height:40px;border:0;background:transparent;border-radius:8px;justify-content:center;font-weight:600;color:var(--mute);padding:0 6px}
+#tabs button[aria-selected=true]{background:var(--soft);color:var(--acc)}
+@media (max-width:1000px){header{flex-wrap:nowrap}header h1{font-size:22px;white-space:nowrap}header h1 small{display:none}.tools{flex-wrap:nowrap}.tools .btn,.tools button:not(#exp){width:40px;padding:0;justify-content:center}.tools .btn span,.tools button:not(#exp) span{display:none}}
+@media(max-width:679.98px),(max-width:899.98px) and (max-aspect-ratio:799/1000){
+ body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+ header{padding:8px 10px;gap:8px;flex-wrap:nowrap}
+ header h1{font-size:19px;white-space:nowrap}header h1 small{display:none}
+ .tools{gap:6px;flex-wrap:nowrap}
+ .tools .btn,.tools button{width:40px;height:40px;min-height:40px;padding:0;justify-content:center;border-radius:10px}
+ .tools span{display:none}
+ main{flex:1;min-height:0;display:flex;flex-direction:column}
+ #left{display:contents}
+ #stage{flex:none;order:1;height:44vh;height:44dvh;min-height:190px}
+ #cv{box-shadow:0 4px 18px rgba(0,0,0,.5)}
+ #tabs{display:flex;order:2}
+ #film,#side{order:3;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+ #film{border-top:0;padding-top:8px}
+ body:not([data-tab=film]) #film{display:none}
+ body[data-tab=film] #side{display:none}
+ body[data-tab=adj] #ai,body[data-tab=adj] #skin,body[data-tab=adj] .note,body[data-tab=skin] #ai,body[data-tab=skin] #panels,body[data-tab=skin] .note,body[data-tab=ai] #skin,body[data-tab=ai] #panels{display:none}
+ .frow{padding:0 12px;gap:8px}
+ #pname{font-size:16px}#pdesc{font-size:12.5px;flex-basis:100%}
+ .str{flex:1}.str input{flex:1;width:auto}
+ #strip{padding:8px 12px 6px;gap:8px}
+ .film{width:96px}.film canvas{width:84px;height:56px}
+ #saveRow{flex:1 1 100%}#saveRow input{flex:1;width:auto}
+ .ai{padding:12px}.skin{padding-top:12px}
+ input[type=range]{height:34px}
+ #tagA,#tagB{top:8px}#sampleTag{left:8px;bottom:8px;font-size:11px}
+ #toast{bottom:calc(16px + env(safe-area-inset-bottom))}
+}
+@media (max-width:360px){header h1{font-size:17px}.tools{gap:4px}.tools .btn,.tools button{width:38px;height:38px;min-height:38px}#tabs button{font-size:13px;padding:0 2px}}
+</style>
 <div id="toast" role="status"></div>
 <div id="modal"><div><b>Ảnh đã xuất</b><img id="mImg" alt="Ảnh đã chỉnh"><span style="font-size:13px;color:var(--mute)">Nhấn giữ (điện thoại) hoặc chuột phải → Lưu ảnh.</span><button id="mClose">Đóng</button></div></div>
 
@@ -541,10 +578,13 @@ function draw(){raf=0;if(!R||!prevCv.width)return;const r=cv.getBoundingClientRe
   const w=Math.min(prevCv.width,Math.round(r.width*dpr))||prevCv.width,h=Math.round(w*prevCv.height/prevCv.width);
   R.draw(P,str,cmp?split:-1,w,h,skinK());placeSplit();}
 function fit(){
-  if(!prevCv.width)return;const pad=24,W=stage.clientWidth-pad*2,H=stage.clientHeight-pad*2;
+  if(!prevCv.width)return;
+  const mob=getComputedStyle($('#tabs')).display!=='none';
+  if(mob){const want=Math.round(Math.max(190,Math.min(innerHeight*.52,stage.clientWidth*prevCv.height/prevCv.width+16)));if(Math.abs(stage.clientHeight-want)>2)stage.style.height=want+'px'}else if(stage.style.height)stage.style.height='';
+  const pad=stage.clientWidth<600?8:24,W=stage.clientWidth-pad*2,H=stage.clientHeight-pad*2;
   const s=Math.min(W/prevCv.width,H/prevCv.height);cv.style.width=Math.max(50,Math.floor(prevCv.width*s))+'px';cv.style.height=Math.max(30,Math.floor(prevCv.height*s))+'px';req();
 }
-const ro=new ResizeObserver(fit);ro.observe(stage);
+const ro=new ResizeObserver(fit);ro.observe(stage);addEventListener('resize',fit);
 function placeSplit(){const on=cmp;['#split','#tagA','#tagB'].forEach(s=>$(s).style.display=on?'block':'none');if(!on)return;
   const r=cv.getBoundingClientRect(),sr=stage.getBoundingClientRect();$('#split').style.left=(r.left-sr.left+r.width*split-1)+'px';
   $('#split').style.top=(r.top-sr.top)+'px';$('#split').style.bottom='auto';$('#split').style.height=r.height+'px'}
@@ -577,7 +617,7 @@ $('#copy').addEventListener('click',async()=>{
 /* ---------- export ---------- */
 
 $('#exp').addEventListener('click',async()=>{
-  if(!RT||!srcImg)return;const btn=$('#exp');btn.disabled=true;btn.textContent='Đang xuất…';
+  if(!RT||!srcImg)return;const btn=$('#exp');btn.disabled=true;btn.querySelector('span').textContent='Đang xuất…';
   try{
     const cap=Math.min(RT.max,6000),s=Math.min(1,cap/Math.max(srcW,srcH)),w=Math.round(srcW*s),h=Math.round(srcH*s);
     const fc=document.createElement('canvas');fc.width=w;fc.height=h;fc.getContext('2d',{willReadFrequently:true}).drawImage(srcImg,0,0,w,h);healCanvas(fc,spots);
@@ -588,7 +628,7 @@ $('#exp').addEventListener('click',async()=>{
     if(/iP(hone|ad|od)/.test(navigator.userAgent))showModal(blob);
     else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Đã tải ảnh xuống.')}
   }catch(e){console.error(e);toast('Xuất ảnh thất bại, hãy thử ảnh nhỏ hơn.')}
-  btn.disabled=false;btn.textContent='Xuất ảnh JPEG';
+  btn.disabled=false;btn.querySelector('span').textContent='Xuất ảnh JPEG';
 });
 let mUrl='';
 function showModal(blob){if(mUrl)URL.revokeObjectURL(mUrl);mUrl=URL.createObjectURL(blob);$('#mImg').src=mUrl;$('#modal').style.display='grid'}
@@ -791,6 +831,12 @@ $('#brush').addEventListener('click',()=>setBrush(!brushOn));
 $('#spUndo').addEventListener('click',()=>{spots.pop();applySpots();push()});
 $('#spClear').addEventListener('click',()=>{spots=[];applySpots();push()});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&brushOn)setBrush(false)});
+
+/* ---------- mobile tabs ---------- */
+function setTab(t){document.body.dataset.tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));try{localStorage.setItem('fujilab.tab',t)}catch(e){}}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)});
+let t0='film';try{t0=localStorage.getItem('fujilab.tab')||'film'}catch(e){}
+setTab(['film','adj','skin','ai'].includes(t0)?t0:'film');
 
 /* ---------- start ---------- */
 sample();renderStrip();push();computeMask();
