@@ -203,6 +203,11 @@ summary::after{content:"+";color:var(--mute)}details[open] summary::after{conten
         <button id="spClear" disabled>Xóa hết điểm</button>
       </div>
     </div>
+    <div class="sub">
+      <div class="shead"><h3>Dáng người</h3></div>
+      <p class="hint" id="bdStat" style="margin:0 16px 8px">Kéo thanh trượt để AI nhận dáng người, rồi chỉnh.</p>
+      <div id="bdSl"></div>
+    </div>
   </div>
   <style>
   #frameBox{padding:16px 0 12px;border-bottom:1px solid var(--line)}
@@ -351,6 +356,7 @@ const VS='attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4
 const FS=`precision highp float;
 uniform sampler2D u_img;uniform sampler2D u_mask;uniform vec2 u_res;
 uniform float u_skOn,u_ai,u_prot,u_rng,u_skB,u_skW,u_skS,u_show,u_need,u_smooth,u_tex,u_acne;uniform vec2 u_tx;
+uniform float u_legOn,u_waistK,u_faceK,u_faceN;uniform vec3 u_legO,u_legS;uniform vec4 u_waist;uniform vec4 u_face[4];
 uniform float u_ev,u_con,u_hi,u_sh,u_fade,u_temp,u_tint,u_sat,u_vib,u_chrome,u_chromeB,u_mono,u_filt,u_grain,u_gsize,u_vig,u_str,u_split;
 uniform vec3 u_shCol,u_hiCol;uniform float u_hH[6];uniform float u_hS[6];uniform float u_hL[6];
 varying vec2 v;
@@ -394,21 +400,37 @@ vec3 grade(vec3 o){
  c+=u_shCol*(1.-L2)*(1.-L2)+u_hiCol*L2*L2;
  return c;
 }
+float legMap(float y){
+ if(u_legOn<.5)return y;
+ if(y<u_legO.x)return y/max(u_legO.x,1e-5)*u_legS.x;
+ if(y<u_legO.y)return u_legS.x+(y-u_legO.x);
+ if(y<u_legO.z)return u_legS.y+(y-u_legO.y)*(u_legS.z-u_legS.y)/max(u_legO.z-u_legO.y,1e-5);
+ return u_legS.z+(y-u_legO.z)*(1.-u_legS.z)/max(1.-u_legO.z,1e-5);
+}
+vec2 pinchX(vec2 P,vec4 c,float k,float low){
+ vec2 d=(P-c.xy)/c.zw;float r=length(d),w=1.-smoothstep(.15,1.,r);
+ if(low>.5)w*=smoothstep(-.7,.25,d.y);
+ P.x=c.x+(P.x-c.x)*(1.+k*w);return P;
+}
 void main(){
- vec3 o0=texture2D(u_img,v).rgb,o=o0;
+ vec2 P=vec2(v.x,1.-v.y);P.y=legMap(P.y);
+ if(u_waistK>0.)P=pinchX(P,u_waist,u_waistK,0.);
+ if(u_faceK>0.)for(int i=0;i<4;i++){if(float(i)<u_faceN)P=pinchX(P,u_face[i],u_faceK,1.);}
+ vec2 V=vec2(P.x,1.-P.y);
+ vec3 o0=texture2D(u_img,V).rgb,o=o0;
  float m=0.;
- if(u_need>.5)m=u_ai>.5?smoothstep(.12,.5,texture2D(u_mask,v).r)*mix(1.,skinCol(o0,u_rng*2.6),.08):smoothstep(.05,.6,skinCol(o0,u_rng*1.15));
- float ex=u_ai>.5?texture2D(u_mask,v).g:0.;
+ if(u_need>.5)m=u_ai>.5?smoothstep(.12,.5,texture2D(u_mask,V).r)*mix(1.,skinCol(o0,u_rng*2.6),.08):smoothstep(.05,.6,skinCol(o0,u_rng*1.15));
+ float ex=u_ai>.5?texture2D(u_mask,V).g:0.;
  if(u_need>.5&&(u_smooth>0.||u_acne>0.)&&ex<.99){
   float S=min(1./u_tx.x,1./u_tx.y);
   if(u_acne>0.){
    float sc=dot(o0,LUM)-.6*(o0.r-o0.g);
    for(int k=0;k<2;k++){
     float Ra=S*(k==0?.011:.02);vec3 sur=vec3(0.);float ms=0.,mS=0.;
-    for(int i=0;i<16;i++){float a=float(i)*.3927;vec2 p=v+vec2(cos(a),sin(a))*Ra*u_tx;vec3 t=texture2D(u_img,p).rgb;sur+=t;ms+=texture2D(u_mask,p).r;mS+=dot(t,LUM)-.6*(t.r-t.g);}
+    for(int i=0;i<16;i++){float a=float(i)*.3927;vec2 p=V+vec2(cos(a),sin(a))*Ra*u_tx;vec3 t=texture2D(u_img,p).rgb;sur+=t;ms+=texture2D(u_mask,p).r;mS+=dot(t,LUM)-.6*(t.r-t.g);}
     sur/=16.;ms/=16.;mS/=16.;
     float lim=sc+.45*(mS-sc),dk=0.;
-    for(int i=0;i<16;i++){float a=float(i)*.3927;vec3 t=texture2D(u_img,v+vec2(cos(a),sin(a))*Ra*u_tx).rgb;dk+=step(dot(t,LUM)-.6*(t.r-t.g),lim);}
+    for(int i=0;i<16;i++){float a=float(i)*.3927;vec3 t=texture2D(u_img,V+vec2(cos(a),sin(a))*Ra*u_tx).rgb;dk+=step(dot(t,LUM)-.6*(t.r-t.g),lim);}
     float iso=1.-smoothstep(1.5,3.5,dk);
     float mA=(u_ai>.5?ms:1.)*skinCol(sur,u_rng*(u_ai>.5?1.6:1.));
     o=mix(o,sur,smoothstep(.015,.06,mS-sc)*iso*mA*u_acne*(1.-ex));
@@ -418,8 +440,8 @@ void main(){
   if(u_smooth>0.&&m>.01){
    float Rs=S*.011*(.4+u_smooth);vec3 acc=o;float ws=1.;
    for(int i=0;i<24;i++){float fi=float(i);float rr=Rs*sqrt((fi+.5)/24.);float a=fi*2.39996;
-    vec3 s=texture2D(u_img,v+vec2(cos(a),sin(a))*rr*u_tx).rgb;vec3 dd=s-o;float w=exp(-dot(dd,dd)/.018);acc+=s*w;ws+=w;}
-   vec3 g=(texture2D(u_img,v+vec2(1.5,0.)*u_tx).rgb+texture2D(u_img,v-vec2(1.5,0.)*u_tx).rgb+texture2D(u_img,v+vec2(0.,1.5)*u_tx).rgb+texture2D(u_img,v-vec2(0.,1.5)*u_tx).rgb)*.25;
+    vec3 s=texture2D(u_img,V+vec2(cos(a),sin(a))*rr*u_tx).rgb;vec3 dd=s-o;float w=exp(-dot(dd,dd)/.018);acc+=s*w;ws+=w;}
+   vec3 g=(texture2D(u_img,V+vec2(1.5,0.)*u_tx).rgb+texture2D(u_img,V-vec2(1.5,0.)*u_tx).rgb+texture2D(u_img,V+vec2(0.,1.5)*u_tx).rgb+texture2D(u_img,V-vec2(0.,1.5)*u_tx).rgb)*.25;
    o=mix(o,clamp(acc/ws+(o0-g)*u_tex,0.,1.),m*u_smooth*(1.-ex));
   }
  }
@@ -475,6 +497,9 @@ function makeR(cv){
       gl.uniform1i(U('u_img'),0);gl.uniform1i(U('u_mask'),1);
       gl.uniform2f(U('u_tx'),1/tw,1/th);
       f('u_need',K&&K.need?1:0);f('u_smooth',K?K.smooth/100:0);f('u_tex',K?K.tex/100:0);f('u_acne',K?K.acne/100:0);
+      const BU=K&&K.body;f('u_legOn',BU&&BU.legOn?1:0);gl.uniform3fv(U('u_legO'),BU?BU.legO:[0,0,0]);gl.uniform3fv(U('u_legS'),BU?BU.legS:[0,0,0]);
+      f('u_waistK',BU?BU.waistK:0);gl.uniform4fv(U('u_waist'),BU?BU.waist:[0,0,1,1]);f('u_faceK',BU?BU.faceK:0);f('u_faceN',BU?BU.faces.length/4:0);
+      gl.uniform4fv(U('u_face'),new Float32Array(((BU&&BU.faces)||[]).concat(new Array(16).fill(1)).slice(0,16)));
       f('u_skOn',K&&K.on?1:0);f('u_ai',K&&K.ai?1:0);f('u_show',K&&K.show?1:0);
       f('u_prot',K?K.protect/100:0);f('u_rng',K?K.range/100:1);f('u_skB',K?K.bright/100:0);f('u_skW',K?K.warm/100:0);f('u_skS',K?K.sat/100:0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
@@ -490,14 +515,27 @@ if(!R){$('#nogl').style.display='block';cv.style.display='none'}
 /* ---------- state ---------- */
 let cur='chrome',P=base('chrome'),str=1,cmp=false,split=.5;
 let srcImg=null,srcW=0,srcH=0,fname='anh',basePrev=document.createElement('canvas'),prevCv=document.createElement('canvas'),thumbCv=document.createElement('canvas');
-const SKD={on:false,mode:'ai',protect:100,range:100,bright:0,warm:0,sat:0,show:false,smooth:0,tex:50,acne:0,bsize:1.5};
+const SKD={on:false,mode:'ai',protect:100,range:100,bright:0,warm:0,sat:0,show:false,smooth:0,tex:50,acne:0,bsize:1.5,legs:0,waist:0,fslim:0};
 let spots=[],brushOn=false;
-const needMask=()=>SK.on||SK.smooth>0||SK.acne>0||SK.show;
+const needMask=()=>SK.on||SK.smooth>0||SK.acne>0||SK.show||SK.legs>0||SK.waist>0||SK.fslim>0;
+let BODY={faces:[],pose:null};
 let SK=clone(SKD);
 try{const s=JSON.parse(localStorage.getItem('fujilab.last')||'null');if(s&&s.P){P=Object.assign(clone(D),s.P);cur=s.cur||cur;str=s.str??1;if(s.SK){SK=Object.assign(clone(SKD),s.SK,{show:false});if(SK.protect===80)SK.protect=100}}}catch(e){}
 let hist=[],hi=-1;
 const maskCv=document.createElement('canvas');let maskOK=false,maskFor=null,faces=0,maskBusy=false;
-const skinK=()=>{const ai=SK.mode==='ai'&&maskOK;return Object.assign({},SK,{ai,need:needMask(),acne:ai&&faces?SK.acne:0})};
+const skinK=()=>{const ai=SK.mode==='ai'&&maskOK;return Object.assign({},SK,{ai,need:needMask(),acne:ai&&faces?SK.acne:0,body:bodyU()})};
+function bodyU(){
+  if(SK.mode!=='ai')return null;const pz=BODY.pose,o={legOn:0,legO:[0,0,0],legS:[0,0,0],waistK:0,waist:[0,0,1,1],faceK:0,faces:[]};
+  if(pz&&pz.legOK&&SK.legs>0){const s1=pz.top,s2=pz.hip,s3=pz.ankle,cap=.65*s1+.65*(1-s3);let L=Math.min((s3-s2)*.16*SK.legs/100,cap);
+    if(L>.001){const dT=cap>0?L*(.65*s1)/cap:0,a1=s1-dT;o.legOn=1;o.legS=[s1,s2,s3];o.legO=[a1,a1+(s2-s1),a1+(s2-s1)+(s3-s2)+L]}}
+  if(pz&&pz.waist&&SK.waist>0){o.waistK=.32*SK.waist/100;o.waist=pz.waist}
+  if(BODY.faces.length&&SK.fslim>0){o.faceK=.28*SK.fslim/100;o.faces=BODY.faces.slice(0,4).flat()}
+  return o;
+}
+function warpPt(x,y){const b=bodyU();if(!b)return[x,y];
+  if(b.legOn){const[a1,a2,a3]=b.legO,[s1,s2,s3]=b.legS;y=y<a1?y/Math.max(a1,1e-5)*s1:y<a2?s1+(y-a1):y<a3?s2+(y-a2)*(s3-s2)/Math.max(a3-a2,1e-5):s3+(y-a3)*(1-s3)/Math.max(1-a3,1e-5)}
+  const pin=(c,k,low)=>{const dx=(x-c[0])/c[2],dy=(y-c[1])/c[3],r=Math.hypot(dx,dy),ss=(a,b,t)=>{t=Math.min(1,Math.max(0,(t-a)/(b-a)));return t*t*(3-2*t)};let w=1-ss(.15,1,r);if(low)w*=ss(-.7,.25,dy);x=c[0]+(x-c[0])*(1+k*w)};
+  if(b.waistK)pin(b.waist,b.waistK,0);for(let i=0;i<b.faces.length/4;i++)pin(b.faces.slice(i*4,i*4+4),b.faceK,1);return[x,y]}
 
 /* ---------- UI build ---------- */
 const groups=[...new Set(SL.map(s=>s.g))];
@@ -523,7 +561,8 @@ function syncSkin(){
   $('#skOn').checked=SK.on;$('#skBody').hidden=!SK.on;
   document.querySelectorAll('.segc button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===SK.mode));
   $('#skShow').setAttribute('aria-pressed',SK.show);
-  SKS.concat(BEA).forEach(s=>{$('#k_'+s.k).value=SK[s.k];$('#ko_'+s.k).textContent=skf(s,SK[s.k])});
+  bdMsg();
+  SKS.concat(BEA,BDS).forEach(s=>{$('#k_'+s.k).value=SK[s.k];$('#ko_'+s.k).textContent=skf(s,SK[s.k])});
   $('#brush').setAttribute('aria-pressed',brushOn);stage.classList.toggle('brushing',brushOn);
   $('#spUndo').disabled=!spots.length;$('#spClear').disabled=!spots.length;$('#spClear').textContent=spots.length?'Xóa hết điểm ('+spots.length+')':'Xóa hết điểm';
   if(!needMask())skStat('Vùng da sẽ được tách khi bạn bật bảo vệ màu da, làm mịn hoặc xóa mụn tự động.');
@@ -812,7 +851,7 @@ $('#cmp').addEventListener('click',()=>{cmp=!cmp;$('#cmp').setAttribute('aria-pr
 const setSplit=e=>{const r=cv.getBoundingClientRect();split=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));req()};
 const ptrs=new Map();let G=null,lastTap={t:0,x:0,y:0};
 const sp=e=>{const r=stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-function addSpot(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+function addSpot(e){const r=cv.getBoundingClientRect(),[x,y]=warpPt((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
   if(x>=0&&x<=1&&y>=0&&y<=1){spots.push({x:+x.toFixed(4),y:+y.toFixed(4),r:SK.bsize/100});applySpots();push();if(e.pointerType==='touch')showBrushC(e)}}
 function pinchInfo(){const [a,b]=[...ptrs.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y),mx:(a.x+b.x)/2,my:(a.y+b.y)/2}}
 stage.addEventListener('pointerdown',e=>{
@@ -937,8 +976,9 @@ const BEA=[
 ];
 const skf=(s,x)=>s.k==='bsize'?(+x).toFixed(1)+'%':(s.min<0&&x>0?'+':'')+x;
 const slH=a=>a.map(s=>`<div class="sl"><label for="k_${s.k}">${s.l}</label><output id="ko_${s.k}"></output><input type="range" id="k_${s.k}" data-sk="${s.k}" min="${s.min}" max="${s.max}" step="${s.st||1}"></div>`).join('');
-$('#skSl').innerHTML=slH(SKS);$('#beSl').innerHTML=slH(BEA);
-const allSk=SKS.concat(BEA);
+const BDS=[{k:'legs',l:'Kéo dài chân',min:0,max:100},{k:'waist',l:'Thon eo',min:0,max:100},{k:'fslim',l:'Thon mặt',min:0,max:100}];
+$('#skSl').innerHTML=slH(SKS);$('#beSl').innerHTML=slH(BEA);$('#bdSl').innerHTML=slH(BDS);
+const allSk=SKS.concat(BEA,BDS);
 $('#skin').addEventListener('input',e=>{const k=e.target.dataset.sk;if(!k)return;SK[k]=+e.target.value;$('#ko_'+k).textContent=skf(allSk.find(x=>x.k===k),SK[k]);if(k==='bsize')showBrushC(null);else req()});
 $('#skin').addEventListener('change',e=>{if(!e.target.dataset.sk)return;push();computeMask()});
 $('#skin').addEventListener('dblclick',e=>{const i=e.target.closest('.sl')?.querySelector('input[data-sk]');if(i){SK[i.dataset.sk]=SKD[i.dataset.sk];push();req();computeMask()}});
@@ -946,7 +986,7 @@ $('#skOn').addEventListener('change',e=>{SK.on=e.target.checked;if(!SK.on)SK.sho
 document.querySelectorAll('.segc button').forEach(b=>b.addEventListener('click',()=>{SK.mode=b.dataset.m;push();req();computeMask()}));
 $('#skShow').addEventListener('click',()=>{SK.show=!SK.show;syncSkin();req();computeMask()});
 
-let seg=null,segP=null,face=null,FL=null;
+let seg=null,segP=null,face=null,FL=null,pose=null;
 async function loadModel(url){
   const r=await fetch(url);if(!r.ok)throw new Error('model '+r.status);
   const t=(await r.text()).replace(/\s+/g,''),pad=(t.match(/=*$/)||[''])[0].length,out=new Uint8Array(t.length/4*3-pad);
@@ -960,6 +1000,7 @@ function getSeg(){
     const B=document.baseURI,u=p=>new URL(p,B).href;
     const V=await import(u('lib/vision_bundle.js'));
     const fs={wasmLoaderPath:u('wasm/vision_wasm_internal.js'),wasmBinaryPath:u('wasm/vision_wasm_internal.wasm')};
+    try{pose=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:u('model/pose_landmarker.task'),delegate:'CPU'},runningMode:'IMAGE',numPoses:1})}catch(e){console.warn('pose unavailable',e)}
     try{face=await V.FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:u('model/face_landmarker.task'),delegate:'CPU'},runningMode:'IMAGE',numFaces:6});FL=V.FaceLandmarker}catch(e){console.warn('face landmarks unavailable',e)}
     seg=await V.ImageSegmenter.createFromOptions({wasmLoaderPath:u('wasm/vision_wasm_internal.js'),wasmBinaryPath:u('wasm/vision_wasm_internal.wasm')},
       {baseOptions:{modelAssetPath:u('model/selfie_multiclass.tflite'),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true});
@@ -978,7 +1019,7 @@ async function computeMask(){
     const sc=Math.min(1,1024/Math.max(srcW,srcH)),c=document.createElement('canvas');
     c.width=Math.round(srcW*sc);c.height=Math.round(srcH*sc);c.getContext('2d').drawImage(srcImg,0,0,c.width,c.height);
     let found=0,tot=1;
-    const ex=faceZones(c,c.width,c.height);
+    const ex=faceZones(c,c.width,c.height);bodyDetect(c);
     s.segment(c,res=>{
       const M=res.confidenceMasks,a=M[2].getAsFloat32Array(),b=M[3].getAsFloat32Array(),w=M[2].width,h=M[2].height;
       maskCv.width=w;maskCv.height=h;tot=w*h;
@@ -996,10 +1037,32 @@ async function computeMask(){
     console.error(e);maskOK=false;maskFor=null;
     skStat('Không chạy được AI tách người ở đây, đang chọn theo màu da thay thế.');
   }
-  maskBusy=false;if(SK.acne>0&&!(maskOK&&faces))syncSkin();
+  maskBusy=false;if(SK.acne>0&&!(maskOK&&faces))syncSkin();bdMsg();
   req();
 }
 
+function bodyDetect(c){
+  BODY.pose=null;if(!pose)return;let r;try{r=pose.detect(c)}catch(e){console.warn(e);return}
+  const lm=r&&r.landmarks&&r.landmarks[0];if(!lm)return;const vis=i=>(lm[i].visibility??1)>.5&&lm[i].y>0&&lm[i].y<1.02,vs=i=>(lm[i].visibility??1)>.75&&lm[i].y>0&&lm[i].y<.95;
+  const sh=(lm[11].y+lm[12].y)/2,hp=(lm[23].y+lm[24].y)/2,pz={};
+  if(vs(23)&&vs(24)&&vs(11)&&vs(12)&&hp>sh){const sx=(lm[11].x+lm[12].x)/2,hx=(lm[23].x+lm[24].x)/2;
+    pz.waist=[sx+(hx-sx)*.72,sh+(hp-sh)*.72,Math.max(.02,Math.abs(lm[23].x-lm[24].x)*1.05),Math.max(.02,(hp-sh)*.36)]}
+  const feet=[27,28,29,30,31,32].filter(vis).map(i=>lm[i].y);
+  if(pz.waist&&feet.length>=2){const ank=Math.min(.995,Math.max(...feet)+.01),top=Math.max(0,lm[0].y-(sh-lm[0].y)*1.1);
+    if(ank-hp>.15){pz.legOK=true;pz.hip=hp;pz.ankle=ank;pz.top=Math.min(top,hp-.05)}}
+  BODY.pose=pz;
+}
+function bdMsg(){
+  const want=SK.legs>0||SK.waist>0||SK.fslim>0,el=$('#bdStat');if(!el)return;
+  if(!want){el.textContent='Kéo thanh trượt để AI nhận dáng người, rồi chỉnh.';return}
+  if(SK.mode!=='ai'){el.textContent='Dáng người cần chế độ "AI tách người" ở phía trên.';return}
+  if(maskBusy){el.textContent='AI đang nhận dáng người…';return}
+  const pz=BODY.pose,m=[];
+  if(SK.legs>0)m.push(pz&&pz.legOK?(pz.top<.03&&pz.ankle>.97?'Kéo chân: ảnh sát đầu và chân nên chỉ kéo được rất ít.':'Kéo chân: đã nhận hông và bàn chân.'):'Kéo chân: cần thấy rõ cả hông và bàn chân trong ảnh.');
+  if(SK.waist>0)m.push(pz&&pz.waist?'Thon eo: đã nhận vai và hông.':'Thon eo: cần thấy rõ vai và hông.');
+  if(SK.fslim>0)m.push(BODY.faces.length?'Thon mặt: '+BODY.faces.length+' khuôn mặt.':'Thon mặt: không thấy khuôn mặt.');
+  el.textContent=m.join(' ');
+}
 function hull(pts){
   pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];
@@ -1008,7 +1071,7 @@ function hull(pts){
   return lo.slice(0,-1).concat(up.slice(0,-1));
 }
 function faceZones(c,w,h){
-  faces=0;if(!face||!FL)return null;
+  faces=0;BODY.faces=[];if(!face||!FL)return null;
   let r;try{r=face.detect(c)}catch(e){console.warn(e);return null}
   const ex=document.createElement('canvas');ex.width=w;ex.height=h;const g=ex.getContext('2d');
   g.fillStyle=g.strokeStyle='#fff';g.lineJoin='round';
@@ -1016,6 +1079,7 @@ function faceZones(c,w,h){
   const groups=[[FL.FACE_LANDMARKS_LEFT_EYE,.03],[FL.FACE_LANDMARKS_RIGHT_EYE,.03],[FL.FACE_LANDMARKS_LEFT_EYEBROW,.015],[FL.FACE_LANDMARKS_RIGHT_EYEBROW,.015],[FL.FACE_LANDMARKS_LIPS,.015]].filter(x=>x[0]);
   for(const lm of (r&&r.faceLandmarks)||[]){
     faces++;
+    {const n=lm[1],ch=lm[152],tp=lm[10];BODY.faces.push([n.x,(n.y+ch.y)/2,Math.abs(lm[454].x-lm[234].x)*.62,Math.max(.01,(ch.y-tp.y)*.55)])}
     const P=i=>[lm[i].x*w,lm[i].y*h],fw=Math.hypot(P(234)[0]-P(454)[0],P(234)[1]-P(454)[1]);
     const zone=(pts,wd)=>{const hl=hull(pts);if(hl.length<3)return;g.lineWidth=fw*wd;g.beginPath();hl.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fill();g.stroke()};
     for(const [set,wd] of groups)zone(ids(set).map(P),wd);
