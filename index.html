@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1B1F3B">
 <meta name="description" content="Chỉnh màu ảnh theo phong cách phim Fujifilm ngay trên trình duyệt, có AI gợi ý, bảo vệ da, làm mịn và xóa mụn.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Unbounded:wght@400;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Unbounded:wght@400;900&family=Inter:wght@400;500;600&family=Caveat:wght@600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#F4F2EE,#12142A);--panel:light-dark(#fff,#1B1F3B);--ink:light-dark(#1B1F3B,#F4F2EE);--mute:light-dark(#55597A,#A9ADCB);--line:light-dark(#DDDAD3,#2E3360);--acc:light-dark(#C2410C,#FF6A2B);--accInk:light-dark(#fff,#1B1F3B);--soft:light-dark(#FFEDE3,#2D2340);--stage:#0E1022}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -71,6 +71,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
     <p id="nogl">Trình duyệt này không hỗ trợ WebGL nên không thể xử lý ảnh. Hãy thử Chrome, Safari hoặc Firefox bản mới.</p>
     <div id="split"></div>
     <span class="tag" id="tagA">Gốc</span><span class="tag" id="tagB">Đã chỉnh</span>
+    <canvas id="fcv" aria-label="Ảnh kèm khung" style="position:absolute;display:none;pointer-events:none;box-shadow:0 10px 40px rgba(0,0,0,.5)"></canvas>
     <div id="brushC"></div>
     <div id="zoomUI"><button id="zOut" aria-label="Thu nhỏ" title="Thu nhỏ (−)">−</button><button id="zLbl" title="Về vừa khung (0)">Vừa</button><button id="zIn" aria-label="Phóng to" title="Phóng to (+)">+</button></div>
     <span class="tag" id="sampleTag">Ảnh mẫu · kéo thả, dán hoặc tải ảnh của bạn lên</span>
@@ -108,7 +109,7 @@ input[type=range]{accent-color:var(--acc);height:28px;cursor:pointer}
     </div>
   </div>
 </section>
-<nav id="tabs" role="tablist" aria-label="Nhóm điều khiển"><button data-t="film" role="tab">Phim</button><button data-t="adj" role="tab">Chỉnh</button><button data-t="skin" role="tab">Da &amp; mụn</button><button data-t="ai" role="tab">AI</button></nav>
+<nav id="tabs" role="tablist" aria-label="Nhóm điều khiển"><button data-t="film" role="tab">Phim</button><button data-t="adj" role="tab">Chỉnh</button><button data-t="skin" role="tab">Da</button><button data-t="frame" role="tab">Khung</button><button data-t="ai" role="tab">AI</button></nav>
 
 <style>
 #side{background:var(--panel)}
@@ -203,6 +204,42 @@ summary::after{content:"+";color:var(--mute)}details[open] summary::after{conten
       </div>
     </div>
   </div>
+  <style>
+  #frameBox{padding:16px 0 12px;border-bottom:1px solid var(--line)}
+  #frameBox h2{font-size:19px;padding:0 16px;margin-bottom:10px}
+  #frGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 16px 12px}
+  #frGrid button{flex-direction:column;height:auto;min-height:0;padding:6px;gap:4px;font-size:12px;white-space:normal;text-align:center}
+  #frGrid canvas{width:100%;height:auto;aspect-ratio:1;display:block;border-radius:4px}
+  #frGrid button[aria-pressed=true]{border-color:var(--acc);background:var(--soft);box-shadow:inset 0 0 0 1px var(--acc)}
+  .frf{display:grid;gap:6px;padding:0 16px 10px}
+  .frf label{font-size:13px}
+  .frf input[type=text]{font:16px Inter,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:42px}
+  .frrow{display:flex;align-items:center;gap:10px;padding:0 16px 6px;font-size:13.5px}
+  .frx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 16px 8px}
+  .frx label{display:grid;gap:4px;font-size:12.5px;color:var(--mute)}
+  .frx input{font:16px Inter,sans-serif;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:40px;width:100%}
+  </style>
+  <div id="frameBox">
+    <h2>Khung ảnh</h2>
+    <div id="frGrid" role="group" aria-label="Kiểu khung"></div>
+    <div class="frf"><label for="frTitle">Tiêu đề trên khung</label><div style="display:flex;gap:6px"><input type="text" id="frTitle" maxlength="40" style="flex:1;min-width:0"><button type="button" id="frUseCam" title="Lấy tên máy ảnh từ EXIF làm tiêu đề">Dùng tên máy</button></div></div>
+    <label class="frrow"><span class="tg"><input type="checkbox" id="frOnly" aria-label="Chỉ hiện thông số"><span></span></span>Chỉ hiện thông số (ẩn tiêu đề, chú thích)</label>
+    <div class="frf"><label for="frCap">Chú thích trên khung</label><input type="text" id="frCap" maxlength="40" placeholder="Để trống: dùng tên phim đang chọn"></div>
+    <div class="frf"><label for="frDate">Ngày in trên khung</label><input type="text" id="frDate" maxlength="20"></div>
+    <label class="frrow"><span class="tg"><input type="checkbox" id="frShowDate" checked aria-label="Hiện ngày trên khung"><span></span></span>Hiện ngày</label>
+    <details id="frExBox" open style="border:0"><summary style="padding:10px 16px">Thông số chụp (EXIF)</summary>
+      <p id="frExif" style="margin:0 16px 8px;font-size:12.5px;color:var(--mute)"></p>
+      <div class="frx">
+        <label>Máy ảnh<input type="text" data-fx="cam" maxlength="40"></label>
+        <label>Ống kính<input type="text" data-fx="lens" maxlength="60"></label>
+        <label>Tiêu cự (mm)<input type="text" data-fx="mm" maxlength="8" inputmode="decimal"></label>
+        <label>Khẩu độ (f/)<input type="text" data-fx="f" maxlength="6" inputmode="decimal"></label>
+        <label>Tốc độ<input type="text" data-fx="sh" maxlength="10" placeholder="1/250"></label>
+        <label>ISO<input type="text" data-fx="iso" maxlength="7" inputmode="numeric"></label>
+        <label style="grid-column:1/-1">Tác giả<input type="text" data-fx="author" maxlength="40"></label>
+      </div>
+    </details>
+  </div>
   <div id="panels"></div>
   <p class="note">Mô phỏng gần đúng phong cách màu phim, không liên kết với Fujifilm. Ảnh được xử lý ngay trên trình duyệt của bạn, kể cả việc tách da người; khi bấm dùng trợ lý màu AI, một bản thu nhỏ của ảnh được gửi tới Google Gemini để phân tích. Trợ lý dùng gói miễn phí của Gemini, theo điều khoản của gói này Google có thể dùng dữ liệu gửi lên để cải thiện sản phẩm của họ — đừng dùng trợ lý AI với ảnh riêng tư.</p>
 </aside>
@@ -230,6 +267,8 @@ summary::after{content:"+";color:var(--mute)}details[open] summary::after{conten
  body:not([data-tab=film]) #film{display:none}
  body[data-tab=film] #side{display:none}
  body[data-tab=adj] #ai,body[data-tab=adj] #skin,body[data-tab=adj] .note,body[data-tab=skin] #ai,body[data-tab=skin] #panels,body[data-tab=skin] .note,body[data-tab=ai] #skin,body[data-tab=ai] #panels{display:none}
+ body:not([data-tab=frame]) #frameBox{display:none}
+ body[data-tab=frame] #ai,body[data-tab=frame] #skin,body[data-tab=frame] #panels,body[data-tab=frame] .note{display:none}
  .frow{padding:0 12px;gap:8px}
  #pname{font-size:16px}#pdesc{font-size:12.5px;flex-basis:100%}
  .str{flex:1}.str input{flex:1;width:auto}
@@ -478,6 +517,7 @@ function syncUI(){
   document.querySelectorAll('.film').forEach(b=>{const on=b.dataset.id===cur;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
   $('#undo').disabled=hi<=0;$('#redo').disabled=hi>=hist.length-1;
   syncSkin();
+  if(document.getElementById('frGrid').children.length)syncFR();
 }
 function syncSkin(){
   $('#skOn').checked=SK.on;$('#skBody').hidden=!SK.on;
@@ -535,6 +575,7 @@ $('#strip').addEventListener('click',e=>{
   cur=b.dataset.id;P=base(cur);push();req();
 });
 function thumbs(){
+  frThumbs();
   if(!RT||!thumbCv.width)return;
   RT.set(thumbCv);
   document.querySelectorAll('.film').forEach(b=>{const pr=byId(b.dataset.id);if(!pr)return;RT.draw(base(pr.id),1,-1,220,146);const c=b.querySelector('canvas').getContext('2d');c.drawImage(cvT,0,0)});
@@ -557,6 +598,7 @@ function setSource(img,w,h){
 function loadFile(f){
   if(!f||!/^image\//.test(f.type)){toast('Hãy chọn một file ảnh (JPG, PNG, WebP).');return}
   const u=URL.createObjectURL(f),im=new Image();
+  f.arrayBuffer().then(b=>{let e=null;try{e=parseExif(b)}catch(x){}applyExif(e)}).catch(()=>applyExif(null));
   im.onload=()=>{fname=(f.name||'anh').replace(/\.[^.]+$/,'');maskOK=false;spots=[];hist=[];hi=-1;setSource(im,im.naturalWidth,im.naturalHeight);$('#sampleTag').style.display='none';$('#aiOut').textContent='';push();computeMask()};
   im.onerror=()=>toast('Không đọc được ảnh này (ảnh HEIC hãy đổi sang JPG trước).');
   im.src=u;
@@ -586,28 +628,176 @@ function sample(){
 
 /* ---------- render & layout ---------- */
 let raf=0;const req=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+/* ---------- film frames ---------- */
+const fcv=$('#fcv');
+let FR={type:'none',cap:'',date:'',show:true,title:'PhuGiPhimX',only:false,cam:'',make:'',lens:'',mm:'',f:'',sh:'',iso:'',author:'',camFilm:''};
+try{const f=JSON.parse(localStorage.getItem('fujilab.frame')||'null');if(f)FR=Object.assign(FR,f)}catch(e){}
+const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear()};
+if(!FR.date)FR.date=today();
+const FRAMES=[['none','Không khung'],['white','Viền trắng'],['instax','Instax'],['film35','Phim 35mm'],['scan','Phim quét'],['exif','Logo + ngày'],['blurbot','Nền mờ'],['blurtop','Nền mờ tiêu đề trên'],['barlr','Thanh trắng 2 bên'],['centerdot','Trắng giữa'],['cinema','Điện ảnh đen'],['barinfo','Thanh thông tin']];
+function frFrac(t,w,h){const L=w>=h;return({none:{l:0,t:0,r:0,b:0},white:{l:.05,t:.05,r:.05,b:.15},instax:{l:.06,t:.06,r:.06,b:.26},
+  film35:L?{l:.05,r:.05,t:.17,b:.17}:{l:.17,r:.17,t:.05,b:.05},scan:{l:.07,t:.07,r:.07,b:.07},exif:{l:0,t:0,r:0,b:.13},
+  blurbot:{l:.05,t:.05,r:.05,b:.28},blurtop:{l:.03,r:.03,t:.17,b:.2},barlr:{l:.02,t:.02,r:.02,b:.13},centerdot:{l:.02,t:.02,r:.02,b:.2},cinema:{l:0,t:0,r:0,b:.09},barinfo:{l:0,t:0,r:0,b:.11}})[t]||{l:0,t:0,r:0,b:0}}
+function geo(){const cw=fitW*Z,ch=fitH*Z,S=Math.min(cw,ch),f=frFrac(FR.type,cw,ch),g={l:f.l*S,t:f.t*S,r:f.r*S,b:f.b*S};return{cw,ch,g,bw:cw+g.l+g.r,bh:ch+g.t+g.b}}
+const logoImg=new Image();logoImg.onload=()=>{req();frThumbs()};logoImg.src=document.querySelector('link[rel=icon]').href;
+const filmName=()=>byId(cur)&&cur!=='goc'?byId(cur).name:(FR.camFilm||'');
+const capText=()=>FR.cap.trim()||filmName();
+function rrect(x,X,y,w,h,r){x.beginPath();x.roundRect?x.roundRect(X,y,w,h,r):x.rect(X,y,w,h)}
+function fD(){
+  const sh=String(FR.sh||'').trim();
+  return{title:FR.only?'':(FR.title.trim()||'PhuGiPhimX'),brand:FR.title.trim()||'PhuGiPhimX',cam:FR.cam.trim(),lens:FR.lens.trim(),mm:String(FR.mm||'').trim(),f:String(FR.f||'').trim(),
+    sh:sh?(/s$/.test(sh)?sh:sh+'s'):'',iso:String(FR.iso||'').trim(),author:FR.author.trim(),film:filmName(),date:FR.show?FR.date.trim():'',cap:capText()};
+}
+const exLine=d=>[d.mm&&d.mm+'mm',d.f&&'f/'+d.f,d.sh,d.iso&&'ISO '+d.iso].filter(Boolean).join('  ');
+function blurBg(x,src,TW,TH,dark){
+  const t=document.createElement('canvas'),k=24/Math.max(src.width,src.height);t.width=Math.max(2,Math.round(src.width*k));t.height=Math.max(2,Math.round(src.height*k));
+  t.getContext('2d').drawImage(src,0,0,t.width,t.height);const sc=Math.max(TW/t.width,TH/t.height);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+  x.drawImage(t,(TW-t.width*sc)/2,(TH-t.height*sc)/2,t.width*sc,t.height*sc);x.fillStyle='rgba(0,0,0,'+dark+')';x.fillRect(0,0,TW,TH);
+}
+function tw(x,s){return x.measureText(s).width}
+function drawFrame(x,src,w,h,t){
+  const S=Math.min(w,h),f=frFrac(t,w,h),g={l:f.l*S,t:f.t*S,r:f.r*S,b:f.b*S},TW=w+g.l+g.r,TH=h+g.t+g.b,d=fD(),L=exLine(d),only=FR.only,
+    cap=only?'':d.cap,dt=d.date,nm=(d.film||d.brand).toUpperCase(),B=d.brand.toUpperCase(),INT='px Inter, sans-serif',MONO='px "JetBrains Mono", monospace',UNB='px Unbounded, Inter, sans-serif';
+  x.save();x.textBaseline='middle';
+  const img=(sh)=>{if(sh){x.save();x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=S*.03;x.shadowOffsetY=S*.008;x.fillStyle='#000';x.fillRect(g.l,g.t,w,h);x.restore()}x.drawImage(src,g.l,g.t,w,h)};
+  const by=k=>g.t+h+g.b*k,tx=(s,X,Y,font,col,al)=>{if(!s)return;x.font=font;x.fillStyle=col;x.textAlign=al||'left';x.fillText(s,X,Y)};
+  if(t==='white'){x.fillStyle='#FAFAF7';x.fillRect(0,0,TW,TH);img();
+    if(only){tx(L||d.cam,g.l,by(.45),'500 '+S*.03+MONO,'#1B1F3B');tx(dt,g.l+w,by(.45),S*.026+MONO,'#6B6F8A','right')}
+    else{tx(cap||d.brand,g.l,by(.42),'600 '+S*.034+INT,'#1B1F3B');if(cap)tx(d.brand,g.l,by(.42)+S*.045,'500 '+S*.022+INT,'#8A8DA6');tx(dt,g.l+w,by(.42),S*.026+MONO,'#6B6F8A','right');if(L)tx(L,g.l+w,by(.42)+S*.045,S*.022+MONO,'#8A8DA6','right')}}
+  else if(t==='instax'){x.fillStyle='#F3F1EC';x.fillRect(0,0,TW,TH);img();x.strokeStyle='rgba(0,0,0,.08)';x.lineWidth=Math.max(1,S*.003);x.strokeRect(g.l,g.t,w,h);
+    if(only)tx(L||d.cam,TW/2,by(.45),'500 '+S*.032+MONO,'#2B2F55','center');else tx(cap||d.brand,TW/2,by(.48),'600 '+S*.075+'px Caveat, cursive','#2B2F55','center');
+    tx(dt,TW-g.r,TH-g.b*.16,S*.022+MONO,'#A0A3B8','right')}
+  else if(t==='film35'){const port=h>w;x.save();if(port){x.translate(TW,0);x.rotate(Math.PI/2)}
+    const AW=port?TH:TW,AH=port?TW:TH,band=S*.17;x.fillStyle='#141210';x.fillRect(0,0,AW,AH);
+    x.fillStyle='#EDEAE3';const hw=S*.05,hh=S*.06,step=S*.1;for(let X=S*.03;X<AW-hw;X+=step){rrect(x,X,S*.028,hw,hh,S*.01);x.fill();rrect(x,X,AH-S*.028-hh,hw,hh,S*.01);x.fill()}
+    const ey=S*.028+hh+(band-S*.028-hh)/2,ey2=AH-ey,fo='500 '+S*.03+MONO,c='#E8892E';
+    if(only){tx(L,S*.05,ey,fo,c);tx(d.film.toUpperCase(),AW-S*.05,ey,fo,c,'right');tx(d.cam.toUpperCase(),S*.05,ey2,fo,c);tx(dt,AW-S*.05,ey2,fo,c,'right')}
+    else{tx(B+'  '+nm+'  '+(d.iso||'400'),S*.05,ey,fo,c);tx('▸ 24',AW*.62,ey,fo,c,'center');tx('24A',AW-S*.05,ey,fo,c,'right');tx(cap.toUpperCase()||L,S*.05,ey2,fo,c);tx((dt?dt+'   ':'')+'25',AW-S*.05,ey2,fo,c,'right')}
+    x.restore();img()}
+  else if(t==='scan'){x.fillStyle='#0B0B0B';x.fillRect(0,0,TW,TH);x.save();rrect(x,g.l,g.t,w,h,S*.014);x.clip();img();x.restore();
+    const fo='500 '+S*.026+MONO;tx(only?L:B+'  '+nm,g.l,g.t/2,fo,'rgba(232,137,46,.85)');tx(only?d.film.toUpperCase():'12A',TW-g.r,g.t/2,fo,'rgba(232,137,46,.85)','right');
+    tx(only?d.cam:cap,g.l,TH-g.b/2,fo,'rgba(255,255,255,.55)');tx(dt,TW-g.r,TH-g.b/2,fo,'rgba(255,255,255,.55)','right');
+    x.fillStyle='#0B0B0B';rrect(x,TW-g.r-S*.002,g.t+h*.3,S*.012,S*.05,S*.004);x.fill()}
+  else if(t==='exif'){x.fillStyle='#FFFFFF';x.fillRect(0,0,TW,TH);img();const y=h+g.b/2,ls=g.b*.5;
+    if(logoImg.complete&&logoImg.naturalWidth)x.drawImage(logoImg,S*.045,y-ls/2,ls,ls);const X=S*.045+ls+S*.025;
+    if(only){tx(L||d.cam,X,y,'600 '+S*.03+INT,'#1B1F3B')}else{tx(d.brand,X,y-S*.018,'900 '+S*.036+UNB,'#1B1F3B');tx(cap||L||'Chỉnh màu phim',X,y+S*.026,'500 '+S*.025+INT,'#55597A')}
+    tx(dt,TW-S*.045,y,'500 '+S*.028+MONO,'#1B1F3B','right')}
+  else if(t==='blurbot'){blurBg(x,src,TW,TH,.22);img(true);
+    const cols=[[d.iso,'ISO'],[d.f,'F'],[d.mm,'mm'],[d.sh.replace(/s$/,''),'S']].filter(c=>c[0]);
+    if(d.title)tx(d.title,TW/2,by(cols.length?.32:.5),'700 '+S*.05+UNB,'#FFFFFF','center');
+    const cy=by(d.title?.68:.5);cols.forEach((c,i)=>{const X=TW*(i+1)/(cols.length+1);tx(c[0],X,cy-S*.016,'600 '+S*.036+INT,'#FFFFFF','center');tx(c[1],X,cy+S*.026,'500 '+S*.022+INT,'rgba(255,255,255,.75)','center')});
+    if(!cols.length&&!d.title)tx(d.cam||dt,TW/2,by(.5),'500 '+S*.03+INT,'#fff','center')}
+  else if(t==='blurtop'){blurBg(x,src,TW,TH,.12);img(true);
+    if(d.title)tx(d.title,TW/2,g.t/2,'700 '+S*.048+UNB,'#FFFFFF','center');
+    tx((d.film||d.cam).toUpperCase(),TW/2,by(.34),'700 '+S*.026+INT,'rgba(255,255,255,.92)','center');
+    const parts=[['FL',d.mm&&d.mm+'mm'],['Aperture',d.f&&'f/'+d.f],['Shutter',d.sh],['ISO',d.iso]].filter(p=>p[1]);
+    const fl=S*.024+INT,fv='600 '+S*.024+INT;let wsum=0;parts.forEach(([a,b],i)=>{x.font=fl;wsum+=tw(x,a+' ');x.font=fv;wsum+=tw(x,b)+(i<parts.length-1?S*.04:0)});
+    let X=(TW-wsum)/2;const Y=by(.66);parts.forEach(([a,b])=>{tx(a+' ',X,Y,fl,'rgba(255,255,255,.65)');x.font=fl;X+=tw(x,a+' ');tx(b,X,Y,fv,'#fff');x.font=fv;X+=tw(x,b)+S*.04})}
+  else if(t==='barlr'){x.fillStyle='#FFFFFF';x.fillRect(0,0,TW,TH);img();const y=by(.5),ls=g.b*.42;
+    if(logoImg.complete&&logoImg.naturalWidth)x.drawImage(logoImg,g.l+S*.01,y-ls/2,ls,ls);const X=g.l+S*.01+ls+S*.02;
+    tx(only?(d.cam||d.film):(d.title||d.cam),X,y-S*.017,'700 '+S*.028+INT,'#111111');tx(only?d.film&&d.cam?d.film:'':(d.cam&&d.title?d.film||d.cam:d.film),X,y+S*.02,S*.021+INT,'#77798A');
+    tx(L,TW-g.r-S*.01,y-S*.017,'700 '+S*.026+INT,'#111111','right');tx(d.lens||dt,TW-g.r-S*.01,y+S*.02,S*.021+INT,'#77798A','right')}
+  else if(t==='centerdot'){x.fillStyle='#FFFFFF';x.fillRect(0,0,TW,TH);img();
+    if(d.title)tx(d.title.toUpperCase(),TW/2,by(.36),'800 '+S*.044+INT,'#111111','center');
+    const line=L||d.cam||dt;if(line){x.font=S*.028+INT;const lw=tw(x,line),r=S*.012,gap=S*.018,X=(TW-(lw+r*2+gap))/2,Y=by(d.title?.68:.5);
+      x.fillStyle='#FF6A2B';x.beginPath();x.arc(X+r,Y,r,0,7);x.fill();tx(line,X+r*2+gap,Y,S*.028+INT,'#333333')}}
+  else if(t==='cinema'){x.fillStyle='#000';x.fillRect(0,0,TW,TH);img();
+    const parts=[];if(d.title)parts.push(['t',d.title]);if(L)parts.push(['l',L]);if(!parts.length&&dt)parts.push(['l',dt]);
+    const ft='700 '+S*.03+INT,fl=S*.026+INT,r=S*.009,gap=S*.016;let wsum=0;parts.forEach(([k,s],i)=>{x.font=k==='t'?ft:fl;wsum+=tw(x,s)+(k==='l'?r*2+gap:0)+(i?S*.03:0)});
+    let X=(TW-wsum)/2;const Y=by(.5);parts.forEach(([k,s],i)=>{if(i)X+=S*.03;if(k==='l'){x.fillStyle='#E5383B';x.beginPath();x.arc(X+r,Y,r,0,7);x.fill();X+=r*2+gap}
+      tx(s,X,Y,k==='t'?ft:fl,k==='t'?'#fff':'rgba(255,255,255,.8)');x.font=k==='t'?ft:fl;X+=tw(x,s)})}
+  else if(t==='barinfo'){x.fillStyle='#FFFFFF';x.fillRect(0,0,TW,TH);img();const y=by(.5),P=S*.04;
+    tx(d.cam||d.film||(only?'':d.brand),P,y-S*.016,'700 '+S*.027+INT,'#111111');tx(dt,P,y+S*.02,S*.02+MONO,'#888A99');
+    const R=TW-P;x.font='700 '+S*.025+INT;const lw=Math.max(tw(x,L),(x.font=S*.02+INT,tw(x,d.author)));
+    tx(L,R-lw,y-S*.016,'700 '+S*.025+INT,'#111111');tx(d.author,R-lw,y+S*.02,S*.02+INT,'#888A99');
+    if(d.title&&L){const sx=R-lw-S*.03;x.fillStyle='#CCCCCC';x.fillRect(sx,y-S*.03,Math.max(1,S*.002),S*.06);tx(d.title,sx-S*.03,y,'800 '+S*.03+INT,'#111111','right')}
+    else if(d.title)tx(d.title,R,y,'800 '+S*.03+INT,'#111111','right')}
+  else img();
+  x.restore();return{TW,TH};
+}
+function compose(){
+  if(FR.type==='none')return;const q=geo(),dpr=Math.min(devicePixelRatio||1,2),W=Math.round(q.bw*dpr),H=Math.round(q.bh*dpr);
+  if(fcv.width!==W)fcv.width=W;if(fcv.height!==H)fcv.height=H;const x=fcv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,q.bw,q.bh);
+  drawFrame(x,cv,q.cw,q.ch,FR.type);
+}
+function saveFR(){try{localStorage.setItem('fujilab.frame',JSON.stringify(FR))}catch(e){}}
+function frThumbs(){
+  if(!thumbCv.width)return;
+  document.querySelectorAll('#frGrid canvas').forEach(c=>{const t=c.dataset.f,f=frFrac(t,220,146),S=146,TW=220+S*(f.l+f.r),TH=146+S*(f.t+f.b),k=Math.min(120/TW,120/TH);
+    c.width=120;c.height=120;const x=c.getContext('2d');x.fillStyle=getComputedStyle(document.body).getPropertyValue('--bg')||'#eee';x.clearRect(0,0,120,120);
+    x.save();x.translate((120-TW*k)/2,(120-TH*k)/2);x.scale(k,k);drawFrame(x,thumbCv,220,146,t);x.restore()});
+}
+$('#frGrid').innerHTML=FRAMES.map(([id,n])=>`<button type="button" data-f="${id}" aria-pressed="false"><canvas data-f="${id}" width="120" height="120" aria-hidden="true"></canvas>${n}</button>`).join('');
+function syncFR(){$('#frTitle').value=FR.title;$('#frOnly').checked=FR.only;document.querySelectorAll('[data-fx]').forEach(i=>i.value=FR[i.dataset.fx]||'');document.querySelectorAll('#frGrid button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===FR.type));$('#frCap').value=FR.cap;$('#frDate').value=FR.date;$('#frShowDate').checked=FR.show;$('#frCap').placeholder='Để trống: '+(capText()||'không chú thích')}
+$('#frGrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;FR.type=b.dataset.f;saveFR();syncFR();fit()});
+$('#frCap').addEventListener('input',e=>{FR.cap=e.target.value;saveFR();req();frThumbs()});
+$('#frDate').addEventListener('input',e=>{FR.date=e.target.value;saveFR();req()});
+$('#frShowDate').addEventListener('change',e=>{FR.show=e.target.checked;saveFR();req();frThumbs()});
+$('#frTitle').addEventListener('input',e=>{FR.title=e.target.value;saveFR();req();frThumbs()});
+$('#frOnly').addEventListener('change',e=>{FR.only=e.target.checked;saveFR();req();frThumbs()});
+$('#frExBox').addEventListener('input',e=>{const k=e.target.dataset.fx;if(!k)return;FR[k]=e.target.value;saveFR();req();frThumbs()});
+$('#frUseCam').addEventListener('click',()=>{const m=(FR.make||'').trim(),c=(FR.cam||'').trim();if(!c&&!m){toast('Ảnh này không có tên máy ảnh trong EXIF.');return}
+  FR.title=(m&&!c.toUpperCase().startsWith(m.toUpperCase().split(' ')[0])?m+' ':'')+c;saveFR();syncFR();req();frThumbs()});
+function frExifMsg(has){$('#frExif').textContent=has?'Đã tự lấy thông số từ ảnh. Bạn có thể sửa từng ô.':'Ảnh không có thông số EXIF (ảnh chụp màn hình hoặc gửi qua Zalo/Messenger thường bị xóa EXIF). Bạn có thể tự nhập.'}
+/* EXIF reader: JPEG APP1 + Fujifilm MakerNote film mode */
+function parseExif(buf){
+  const v=new DataView(buf);if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;let o=2;
+  while(o+4<v.byteLength){const m=v.getUint16(o);if((m&0xFF00)!==0xFF00)break;const len=v.getUint16(o+2);
+    if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){return readTiff(v,o+10)}if(m===0xFFDA)break;o+=2+len}
+  return null;
+}
+function readTiff(v,t){
+  const le=v.getUint16(t)===0x4949,u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le),out={};
+  const str=(p,n)=>{let s='';for(let i=0;i<n;i++){const c=v.getUint8(p+i);if(!c)break;s+=String.fromCharCode(c)}return s.trim()};
+  const val=(e,base)=>{const ty=u16(e+2),n=u32(e+4),sz={1:1,2:1,3:2,4:4,5:8,7:1,9:4,10:8}[ty]||1,p=n*sz>4?base+u32(e+8):e+8;
+    if(ty===2)return str(p,n);if(ty===3)return u16(p);if(ty===4||ty===9)return u32(p);if(ty===5||ty===10){const a=u32(p),b=u32(p+4);return b?a/b:0}if(ty===7||ty===1)return{p,n};return null};
+  const ifd=(p,base,tags)=>{const n=u16(p);for(let i=0;i<n;i++){const e=p+2+i*12;if(e+12>v.byteLength)break;const tg=u16(e);if(tags[tg])out[tags[tg]]=val(e,base)}};
+  ifd(t+u32(t+4),t,{0x010F:'make',0x0110:'model',0x013B:'artist',0x8769:'exifPtr',0x0132:'dt0'});
+  if(out.exifPtr)ifd(t+out.exifPtr,t,{0x9003:'dt',0x829A:'exp',0x829D:'fn',0x8827:'iso',0x920A:'fl',0xA434:'lens',0x927C:'mn'});
+  try{if(out.mn&&str(out.mn.p,8)==='FUJIFILM'){const mb=out.mn.p,ip=mb+v.getUint32(mb+8,true),n=v.getUint16(ip,true),fm={};
+    for(let i=0;i<n;i++){const e=ip+2+i*12,tg=v.getUint16(e,true);if(tg===0x1401||tg===0x1003)fm[tg]=v.getUint16(e+8,true)}
+    const FM={0x0:'Provia',0x120:'Astia',0x200:'Velvia',0x400:'Velvia',0x500:'Pro Neg Std',0x501:'Pro Neg Hi',0x600:'Classic Chrome',0x700:'Eterna',0x800:'Classic Neg',0x900:'Eterna Bleach Bypass',0xa00:'Nostalgic Neg',0xb00:'Reala Ace'};
+    const MO={0x300:'Monochrome',0x301:'Monochrome + R',0x302:'Monochrome + Ye',0x303:'Monochrome + G',0x310:'Sepia',0x500:'Acros',0x501:'Acros + R',0x502:'Acros + Ye',0x503:'Acros + G'};
+    out.film=MO[fm[0x1003]]||FM[fm[0x1401]]||''}}catch(e){}
+  return out;
+}
+function applyExif(e){
+  const has=!!(e&&(e.model||e.fn||e.exp||e.iso||e.fl));
+  const r=n=>String(Math.round(n*10)/10).replace(/\.0$/,'');
+  FR.make=e&&e.make||'';FR.cam=e&&e.model||'';FR.lens=e&&e.lens||'';FR.mm=e&&e.fl?r(e.fl):'';FR.f=e&&e.fn?r(e.fn):'';
+  FR.sh=e&&e.exp?(e.exp<1?'1/'+Math.round(1/e.exp):r(e.exp)):'';FR.iso=e&&e.iso?String(e.iso):'';FR.camFilm=e&&e.film||'';
+  if(e&&e.artist)FR.author=e.artist;
+  const dt=e&&(e.dt||e.dt0);const m=dt&&dt.match(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})/);FR.date=m?m[1]+'.'+m[2]+'.'+m[3]+' '+m[4]+':'+m[5]:today();
+  saveFR();syncFR();frExifMsg(has);req();frThumbs();
+}
+if(document.fonts&&document.fonts.load)Promise.all(['600 20px Caveat','500 20px "JetBrains Mono"','900 20px Unbounded','600 20px Inter'].map(f=>document.fonts.load(f).catch(()=>{}))).then(()=>{req();frThumbs()});
+
 function draw(){raf=0;if(!R||!prevCv.width)return;const r=cv.getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,2);
   const w=Math.min(prevCv.width,Math.round(r.width*dpr))||prevCv.width,h=Math.round(w*prevCv.height/prevCv.width);
-  R.draw(P,str,cmp?split:-1,w,h,skinK());placeSplit();}
+  R.draw(P,str,cmp?split:-1,w,h,skinK());compose();placeSplit();}
 function fit(){
   if(!prevCv.width)return;
   const mob=getComputedStyle($('#tabs')).display!=='none';
   if(mob){const want=Math.round(Math.max(190,Math.min(innerHeight*.52,stage.clientWidth*prevCv.height/prevCv.width+16)));if(Math.abs(stage.clientHeight-want)>2)stage.style.height=want+'px'}else if(stage.style.height)stage.style.height='';
   const pad=stage.clientWidth<600?8:24,W=stage.clientWidth-pad*2,H=stage.clientHeight-pad*2;
-  const s=Math.min(W/prevCv.width,H/prevCv.height);fitW=Math.max(50,Math.floor(prevCv.width*s));fitH=Math.max(30,Math.floor(prevCv.height*s));layout();
+  const gf=frFrac(FR.type,prevCv.width,prevCv.height),mn=Math.min(prevCv.width,prevCv.height);
+  const s=Math.min(W/(prevCv.width+mn*(gf.l+gf.r)),H/(prevCv.height+mn*(gf.t+gf.b)));fitW=Math.max(50,Math.floor(prevCv.width*s));fitH=Math.max(30,Math.floor(prevCv.height*s));layout();
 }
 let Z=1,panX=0,panY=0,fitW=0,fitH=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function layout(){
-  const W=stage.clientWidth,H=stage.clientHeight,cw=fitW*Z,ch=fitH*Z,mx=Math.max(0,(cw-W)/2+8),my=Math.max(0,(ch-H)/2+8);
-  panX=cw>W?clamp(panX,-mx,mx):0;panY=ch>H?clamp(panY,-my,my):0;
-  cv.style.width=cw+'px';cv.style.height=ch+'px';cv.style.left=((W-cw)/2+panX)+'px';cv.style.top=((H-ch)/2+panY)+'px';
+  const W=stage.clientWidth,H=stage.clientHeight,q=geo(),{cw,ch,g,bw,bh}=q,mx=Math.max(0,(bw-W)/2+8),my=Math.max(0,(bh-H)/2+8);
+  panX=bw>W?clamp(panX,-mx,mx):0;panY=bh>H?clamp(panY,-my,my):0;
+  const bl=(W-bw)/2+panX,bt=(H-bh)/2+panY;
+  cv.style.width=cw+'px';cv.style.height=ch+'px';cv.style.left=(bl+g.l)+'px';cv.style.top=(bt+g.t)+'px';
+  const on=FR.type!=='none';fcv.style.display=on?'block':'none';cv.style.visibility=on?'hidden':'';
+  if(on){fcv.style.left=bl+'px';fcv.style.top=bt+'px';fcv.style.width=bw+'px';fcv.style.height=bh+'px'}
   $('#zLbl').textContent=Z<1.01?'Vừa':Math.round(Z*100)+'%';stage.classList.toggle('zoomed',Z>1.01);req();
 }
 function zoomAt(nz,px,py){
   nz=clamp(nz,1,8);if(!fitW||Math.abs(nz-Z)<1e-4)return;
-  const W=stage.clientWidth,H=stage.clientHeight,cw=fitW*Z,ch=fitH*Z,l=(W-cw)/2+panX,t=(H-ch)/2+panY,fx=(px-l)/cw,fy=(py-t)/ch;
-  Z=nz;const cw2=fitW*Z,ch2=fitH*Z;panX=px-fx*cw2-(W-cw2)/2;panY=py-fy*ch2-(H-ch2)/2;layout();
+  const W=stage.clientWidth,H=stage.clientHeight,a=geo(),l=(W-a.bw)/2+panX+a.g.l,t=(H-a.bh)/2+panY+a.g.t,fx=(px-l)/a.cw,fy=(py-t)/a.ch;
+  Z=nz;const b=geo();panX=px-fx*b.cw-b.g.l-(W-b.bw)/2;panY=py-fy*b.ch-b.g.t-(H-b.bh)/2;layout();
 }
 const zc=k=>zoomAt(Z*k,stage.clientWidth/2,stage.clientHeight/2);
 $('#zIn').addEventListener('click',()=>zc(1.5));$('#zOut').addEventListener('click',()=>zc(1/1.5));
@@ -679,7 +869,9 @@ $('#exp').addEventListener('click',async()=>{
     const cap=Math.min(RT.max,6000),s=Math.min(1,cap/Math.max(srcW,srcH)),w=Math.round(srcW*s),h=Math.round(srcH*s);
     const fc=document.createElement('canvas');fc.width=w;fc.height=h;fc.getContext('2d',{willReadFrequently:true}).drawImage(srcImg,0,0,w,h);healCanvas(fc,spots);
     RT.set(fc);if(maskOK)RT.setMask(maskCv);RT.draw(P,str,-1,w,h,skinK());
-    const blob=await new Promise(r=>cvT.toBlob(r,'image/jpeg',.92));
+    let outCv=cvT;
+    if(FR.type!=='none'){const f=frFrac(FR.type,w,h),S=Math.min(w,h),oc=document.createElement('canvas');oc.width=Math.round(w+S*(f.l+f.r));oc.height=Math.round(h+S*(f.t+f.b));drawFrame(oc.getContext('2d'),cvT,w,h,FR.type);outCv=oc}
+    const blob=await new Promise(r=>outCv.toBlob(r,'image/jpeg',.92));
     RT.set(thumbCv);
     const name=fname.replace(/[^\p{L}\p{N} ._-]/gu,'')+'_fuji.jpg';
     if(/iP(hone|ad|od)/.test(navigator.userAgent))showModal(blob);
@@ -896,6 +1088,7 @@ let t0='film';try{t0=localStorage.getItem('fujilab.tab')||'film'}catch(e){}
 setTab(['film','adj','skin','ai'].includes(t0)?t0:'film');
 
 /* ---------- start ---------- */
+syncFR();frExifMsg(!!(FR.cam||FR.mm||FR.iso));
 sample();renderStrip();push();computeMask();
 const on=document.querySelector('.film.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'});
 }
